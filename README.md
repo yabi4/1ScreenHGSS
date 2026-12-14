@@ -252,7 +252,8 @@ It is a patcher that operates on a dump you provide of a game you own. Pokémon 
 trademark of Nintendo / Creatures / GAME FREAK, who are not affiliated with this project.
 
 The repository tooling is [MIT licensed](LICENSE). Standalone uses an embedded
-melonDS DS core. See [player licensing and sources](docs/STANDALONE.md).
+FullDex melonDS core for high-resolution 3D and a wider overworld view.
+See [player licensing and sources](docs/STANDALONE.md).
 Keep generated games private because each includes your cartridge data.
 
 ## Credits

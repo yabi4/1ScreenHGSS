@@ -1,128 +1,91 @@
-"""Minimal libretro frontend for the bundled melonDS DS software renderer."""
+"""Single-console interface to the bundled FullDex/ssrecomp melonDS renderer."""
 
 import ctypes as c
+import struct
 import sys
 from pathlib import Path
 
-# libretro.h uses the C calling convention on all three targets.
-Ptr, UInt, Size, String = c.c_void_p, c.c_uint, c.c_size_t, c.c_char_p
+from standalone.storage import SAVE_BYTES
 
-
-class GameInfo(c.Structure):
-    _fields_ = [('path', String), ('data', String), ('size', Size), ('meta', String)]
-
-
-class AVInfo(c.Structure):
-    _fields_ = [('geometry', UInt * 4), ('aspect', c.c_float),
-                ('fps', c.c_double), ('rate', c.c_double)]
-
-
-OPTIONS = {
-    b'melonds_render_mode': b'software',
-    b'melonds_boot_mode': b'direct',
-    b'melonds_sysfile_mode': b'builtin',
-    b'melonds_screen_layout1': b'top',
-    b'melonds_number_of_screen_layouts': b'1',
-    b'melonds_show_cursor': b'disabled',
-    b'melonds_touch_mode': b'touch',
-    b'melonds_network_mode': b'disabled',
-    b'melonds_jit_fast_memory': b'disabled',
-}
+FPS = 59.82609828808083
+AUDIO_RATE = 48000
+# Existing controller order (B Y Select Start Up Down Left Right A X L R)
+# mapped to hardware keypad bit numbers.
+KEY_BITS = (1, 11, 2, 3, 6, 7, 5, 4, 0, 10, 9, 8)
 
 
 def library():
     suffix = {'win32': '.dll', 'darwin': '.dylib'}.get(sys.platform, '.so')
-    return Path(sys._MEIPASS) / ('melondsds_libretro' + suffix)
+    return Path(sys._MEIPASS) / ('onescreen_nds' + suffix)
+
+
+def field_addresses(rom):
+    """Read the region-specific vBlank pair already recorded by the ROM patch.
+
+    OneScreen_Config follows OneScreen_Signature. The first three words are
+    pad_held, app_callback and field_callback (onescreen.inject.CONFIG_FIELDS).
+    The static --no-hook output lacks that block and uses the GPU layer test.
+    """
+    pos = rom.find(b'1SGS')
+    if pos < 0 or pos + 20 > len(rom):
+        return 0, 0
+    callback, field = struct.unpack_from('<II', rom, pos + 12)
+    if (0x02000000 <= callback <= 0x023ffffc and callback % 4 == 0 and
+            0x02000000 <= field < 0x02400000 and field & 1):
+        return callback, field
+    return 0, 0
 
 
 class Core:
-    def __init__(self, binary, scratch, rom):
-        self.lib = c.CDLL(str(binary))
-        self.lib.retro_get_memory_data.restype = Ptr
-        self.lib.retro_get_memory_size.restype = Size
-        self.lib.retro_load_game.restype = c.c_bool
-        self.directory = str(scratch).encode('utf-8')
-        self.game = GameInfo(b'game.nds', rom, len(rom), None)
-        self.av = AVInfo()
-        self.callbacks = []
+    def __init__(self, binary, rom):
+        lib = self.lib = c.CDLL(str(binary))
+        lib.player_start.argtypes = [c.c_char_p, c.c_uint, c.c_char_p, c.c_uint, c.c_uint]
+        lib.player_start.restype = c.c_bool
+        lib.player_close.argtypes = []
+        lib.player_close.restype = None
+        lib.player_gpu.argtypes = []
+        lib.player_gpu.restype = c.c_bool
+        lib.player_save.argtypes = []
+        lib.player_save.restype = c.c_void_p
+        lib.player_frame.argtypes = [c.c_uint, c.c_int, c.c_int,
+                                     c.POINTER(c.c_int), c.POINTER(c.c_int)]
+        lib.player_frame.restype = c.c_void_p
+        lib.player_audio.argtypes = [c.POINTER(c.c_int16), c.c_int]
+        lib.player_audio.restype = c.c_int
+        self.rom = rom
+        self.addresses = field_addresses(rom)
         self.loaded = False
-        self.buttons = 0
-        self.pointer = (0, 0, 0)
         self.frame = None
+        self.samples = (c.c_int16 * 4096)()
         self.audio = bytearray()
-        self.stopped = False
-
-    def _register(self, name, fn, result, *args):
-        cb = c.CFUNCTYPE(result, *args)(fn)
-        self.callbacks.append(cb)  # libretro retains these function pointers
-        getattr(self.lib, 'retro_set_' + name)(cb)
-
-    def _environment(self, cmd, data):
-        if cmd == 3:  # GET_CAN_DUPE
-            c.c_bool.from_address(data).value = True
-        elif cmd in (9, 31):  # GET_SYSTEM_DIRECTORY, GET_SAVE_DIRECTORY
-            c.cast(data, c.POINTER(String))[0] = self.directory
-        elif cmd == 10:  # SET_PIXEL_FORMAT, XRGB8888
-            return UInt.from_address(data).value == 1
-        elif cmd == 15:  # GET_VARIABLE
-            var = c.cast(data, c.POINTER(String))
-            var[1] = OPTIONS.get(var[0])
-            return bool(var[1])
-        elif cmd == 17:  # GET_VARIABLE_UPDATE
-            c.c_bool.from_address(data).value = False
-        elif cmd == 7:  # SHUTDOWN
-            self.stopped = True
-        else:
-            return cmd in (16, 37, 51 | 0x10000)  # options, geometry, bitmasks
-        return True
-
-    def _input(self, port, device, index, button):
-        if device == 1:  # JOYPAD
-            return self.buttons if button == 256 else (self.buttons >> button) & 1
-        if device == 6 and button < 3:  # POINTER
-            return self.pointer[button]
-        return 0
-
-    def _video(self, data, width, height, pitch):
-        if data:
-            self.frame = (c.string_at(data, pitch * height), (pitch // 4, height))
-
-    def _audio(self, data, frames):
-        self.audio.extend(c.string_at(data, frames * 4))
-        return frames
 
     def start(self, save):
-        self.frame = None
-        self.stopped = False
+        if self.loaded or len(save) != SAVE_BYTES:
+            raise ValueError('A new session needs a 512 KiB cartridge save.')
         self.audio.clear()
-        self.callbacks.clear()
-        self._register('environment', self._environment, c.c_bool, UInt, Ptr)
-        self._register('video_refresh', self._video, None, Ptr, UInt, UInt, Size)
-        self._register('audio_sample_batch', self._audio, Size, Ptr, Size)
-        self._register('input_poll', lambda: None, None)
-        self._register('input_state', self._input, c.c_int16, UInt, UInt, UInt, UInt)
-        self.lib.retro_init()
-        self.loaded = self.lib.retro_load_game(c.byref(self.game))
+        self.loaded = self.lib.player_start(self.rom, len(self.rom), save, *self.addresses)
         if not self.loaded:
-            self.lib.retro_deinit()
-            raise RuntimeError("melonDS could not start this game.")
-        self.lib.retro_get_system_av_info(c.byref(self.av))
-        # melonDS copies the SRAM into the cartridge on the first retro_run.
-        memory = self.lib.retro_get_memory_data(0)
-        if not memory or self.lib.retro_get_memory_size(0) != len(save):
-            self.close()
-            raise ValueError("The cartridge and save sizes do not match.")
-        c.memmove(memory, save, len(save))
+            raise RuntimeError('melonDS could not start this game.')
+        self.gpu = self.lib.player_gpu()
 
     def snapshot(self):
-        return c.string_at(self.lib.retro_get_memory_data(0), self.lib.retro_get_memory_size(0))
+        return c.string_at(self.lib.player_save(), SAVE_BYTES)
 
-    def run(self, buttons, pointer):
-        self.buttons, self.pointer = buttons, pointer
-        self.lib.retro_run()
+    def run(self, buttons, pointer, size):
+        keys = sum(1 << bit for i, bit in enumerate(KEY_BITS) if buttons & (1 << i))
+        width, height = map(c.c_int, size)
+        pixels = self.lib.player_frame(keys, *pointer, c.byref(width), c.byref(height))
+        if not pixels:
+            raise RuntimeError('melonDS stopped while rendering a frame.')
+        # Borrow the native buffer only until the next frame. Copying the full
+        # image through Python would add half a GB/s at 1080p.
+        shape = width.value, height.value
+        self.frame = ((c.c_ubyte * (shape[0] * shape[1] * 4)).from_address(pixels), shape)
+        count = self.lib.player_audio(self.samples, len(self.samples) // 2)
+        self.audio.extend(c.string_at(self.samples, count * 4))
 
     def close(self):
         if self.loaded:
-            self.lib.retro_unload_game()
-            self.lib.retro_deinit()
+            self.frame = None
+            self.lib.player_close()
             self.loaded = False

@@ -39,6 +39,47 @@ class PortableTest(unittest.TestCase):
         Menu(loaded, [(1280, 800)])
         self.assertEqual(loaded.resolution, ORIGINAL)
 
+    def test_world_and_touch_viewports(self):
+        from standalone import game
+        bounds = game.pg.Rect(0, 0, 1920, 1080)
+        self.storage.resolution = bounds.size
+        ds, target, render = game.viewport(self.storage, bounds)
+        self.assertEqual(ds, (240, 0, 1440, 1080))
+        self.assertEqual(target, ds)
+        self.assertEqual(render, (1440, 1080))
+        self.storage.widescreen = True
+        self.assertEqual(game.viewport(self.storage, bounds), (ds, bounds, bounds.size))
+        with patch.object(game.pg.mouse, 'get_pressed', return_value=(True, False, False)), \
+             patch.object(game.pg.mouse, 'get_pos', side_effect=[(239, 540), (960, 540)]):
+            self.assertEqual(game.pointer(ds), (-1, -1))
+            self.assertEqual(game.pointer(ds), (128, 96))
+        self.storage.resolution = ORIGINAL
+        self.assertEqual(game.viewport(self.storage, bounds)[2], (341, 192))
+        for size in [(1280, 800), (1680, 1050), (1280, 720), (960, 720)]:
+            self.storage.resolution = size
+            self.assertEqual(game.viewport(self.storage, game.pg.Rect((0, 0), size))[2], size)
+
+    def test_native_layers_keep_their_aspect(self):
+        from standalone import game
+        screen = game.pg.Surface((480, 270))
+        self.storage.resolution = screen.get_size()
+        self.storage.widescreen = True
+        view = game.viewport(self.storage, screen.get_rect())
+        for size, edge in [(screen.get_size(), 'white'), (ORIGINAL, 'black')]:
+            frame = bytes([255]) * (size[0] * size[1] * 4)
+            game.present(screen, (frame, size), view)
+            self.assertEqual(screen.get_at((59, 135)), game.pg.Color(edge))
+            self.assertEqual(screen.get_at((60, 135)), game.pg.Color('white'))
+
+    def test_field_addresses(self):
+        from standalone.core import field_addresses
+        header = b'1SGS' + bytes(8)
+        pair = 0x021D112C, 0x021E5921
+        self.assertEqual(field_addresses(header + struct.pack('<II', *pair)), pair)
+        for invalid in (b'', header, header + bytes(8),
+                        header + struct.pack('<II', 0x02400000, pair[1])):
+            self.assertEqual(field_addresses(invalid), (0, 0))
+
     def test_confirmation_and_switch(self):
         s = self.storage
         menu = self.menu

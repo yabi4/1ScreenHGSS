@@ -1,7 +1,6 @@
 """Single-game SDL window. Only the selected cartridge's top screen is shown."""
 
 import os
-import tempfile
 import time
 from pathlib import Path
 
@@ -10,12 +9,12 @@ import pygame as pg
 from pygame import _sdl2 as sdl
 from pygame._sdl2 import controller
 
-from standalone.core import Core, library
+from standalone.core import AUDIO_RATE, FPS, Core, library
 from standalone.menu import Menu
 from standalone.package import game_data
 from standalone.storage import ORIGINAL, Storage
 
-# libretro joypad bit order: B, Y, Select, Start, Up, Down, Left, Right, A, X, L, R.
+# Button order shared with standalone.core.KEY_BITS: B, Y, Select, Start, Up, Down, Left, Right, A, X, L, R.
 KEYS = (pg.K_x, pg.K_s, pg.K_RSHIFT, pg.K_RETURN, pg.K_UP, pg.K_DOWN,
         pg.K_LEFT, pg.K_RIGHT, pg.K_z, pg.K_a, pg.K_q, pg.K_w)
 PAD = (pg.CONTROLLER_BUTTON_B, pg.CONTROLLER_BUTTON_Y, pg.CONTROLLER_BUTTON_BACK,
@@ -83,7 +82,7 @@ def audio_output(core):
 
     try:
         sdl.init_subsystem(sdl.INIT_AUDIO)
-        device = sdl.AudioDevice(sdl.get_audio_device_names()[0], False, round(core.av.rate), sdl.AUDIO_S16,
+        device = sdl.AudioDevice(sdl.get_audio_device_names()[0], False, AUDIO_RATE, sdl.AUDIO_S16,
                                  2, 1024, 0, fill)
         device.pause(0)
         return device
@@ -144,17 +143,45 @@ def display(settings):
         # SDL otherwise keeps the small window's old top-left corner.
         desktop = pg.display.get_desktop_sizes()[0]
         pg.display.set_window_position(tuple(max(0, (d - n) // 2) for d, n in zip(desktop, size)))
-    bounds = screen.get_rect()
-    target = bounds if settings.widescreen else pg.Rect(0, 0, *ORIGINAL).fit(bounds)
     settings.persist()
-    return screen, target
+    return screen, viewport(settings, screen.get_rect())
+
+
+def viewport(settings, bounds):
+    """The extra scenery lies outside the original touchscreen coordinates."""
+    # Rect.fit can lose a line to floating-point rounding (e.g. at 720p).
+    ds = pg.Rect(0, 0, min(bounds.width, bounds.height * 4 // 3),
+                 min(bounds.height, bounds.width * 3 // 4))
+    ds.center = bounds.center
+    target = bounds if settings.widescreen and bounds.width > ds.width else ds
+    if settings.resolution == ORIGINAL:
+        # Original stays at 192 lines even in fullscreen.
+        size = (max(256, round(target.width * 192 / target.height)), 192)
+    else:
+        size = target.size
+    return ds, target, size
 
 
 def pointer(rect):
     x, y = pg.mouse.get_pos()
-    return (round((x - rect.centerx) * 65534 / rect.width),
-            round((y - rect.centery) * 65534 / rect.height), 1) if (
-        pg.mouse.get_pressed()[0] and rect.collidepoint(x, y)) else (0, 0, 0)
+    if pg.mouse.get_pressed()[0] and rect.collidepoint(x, y):
+        return (x - rect.left) * 256 // rect.width, (y - rect.top) * 192 // rect.height
+    return -1, -1
+
+
+def present(screen, frame, view):
+    ds, target, requested = view
+    pixels, size = frame
+    picture = pg.image.frombuffer(pixels, size, 'BGRA')
+    picture.set_alpha(None)
+    # The native LCD is used when a 2D menu replaces the world. Preserve
+    # its aspect ratio and keep it aligned with touch input.
+    dest = target if size == requested else ds
+    if dest.size != screen.get_size():
+        screen.fill('black')
+    if size != dest.size:
+        picture = pg.transform.scale(picture, dest.size)
+    screen.blit(picture, dest)
 
 
 def play(core, storage):
@@ -164,19 +191,19 @@ def play(core, storage):
     pg.display.set_icon(pg.image.load(str(Path(__file__).resolve().parent / '1screenhgss.png')))
     modes = pg.display.list_modes()
     menu = Menu(storage, pg.display.get_desktop_sizes()[:1] + (modes if isinstance(modes, list) else []))
-    screen, target = display(storage)
+    screen, view = display(storage)
     controls = Controls()
     core.start(storage.previous)
     device = audio_output(core)
     try:
         deadline = saved = time.monotonic()
-        while not core.stopped:
+        while True:
             action, buttons = controls.poll(menu.page)
             if action == 'quit':
                 break
             change = menu.press(action) if action else None
             if change == 'display':
-                screen, target = display(storage)
+                screen, view = display(storage)
             elif change in ('switch', 'new'):
                 storage.flush(core.snapshot())
                 name = storage.create() if change == 'new' else menu.names[menu.index]
@@ -187,21 +214,19 @@ def play(core, storage):
                 storage.persist()
                 menu.open(None)
             if not menu.page:
-                core.run(buttons, pointer(target))
+                core.run(buttons, pointer(view[0]), view[2])
                 if not device or len(core.audio) > 32768:
                     core.audio.clear()
                 if time.monotonic() - saved >= 1:
                     storage.flush(core.snapshot())
                     saved = time.monotonic()
-            screen.fill('black')
-            if core.frame:
-                picture = pg.image.frombuffer(*core.frame, 'BGRA')
-                picture.set_alpha(None)
-                screen.blit(pg.transform.scale(picture, target.size), target)
             if menu.page:
+                screen.fill('black')
                 draw_menu(screen, menu)
+            elif core.frame:
+                present(screen, core.frame, view)
             pg.display.flip()
-            deadline += 1 / core.av.fps
+            deadline += 1 / FPS
             now = time.monotonic()
             if deadline < now - 0.05:
                 deadline = now
@@ -217,12 +242,11 @@ def main():
     try:
         folder, rom = game_data()
         storage = Storage(folder)
-        with tempfile.TemporaryDirectory() as scratch:
-            core = Core(library(), scratch, rom)
-            try:
-                play(core, storage)
-            finally:
-                core.close()
+        core = Core(library(), rom)
+        try:
+            play(core, storage)
+        finally:
+            core.close()
     except Exception as exc:
         pg.display.init()
         sdl.messagebox('1ScreenHGSS', str(exc), error=True)

@@ -7,3 +7,7 @@ tkinterdnd2==0.6.3
 
 # SDL window, audio and controller input for the bundled game player.
 pygame-ce==2.5.6
+
+# Native renderer build tools
+cmake==3.31.10
+ninja==1.13.2

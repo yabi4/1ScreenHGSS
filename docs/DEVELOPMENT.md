@@ -123,12 +123,14 @@ signs it ad hoc again after editing its `Info.plist`; it is not signed with a de
 
 ### Standalone player
 
-Install `squashfs-tools` on Linux. Both builds first freeze `standalone/game.py`
-into a ROM-free template under `dist-gui/player/`. The build downloads the
-platform's [melonDS DS release](STANDALONE.md) and, on Linux, the type-2
-AppImage runtime. Downloads are cached under `dist-gui/cache/` and checked
-against the SHA-256 values in `tools/build_player.py` and `tools/appimage.py`.
-Patching and playing work offline.
+Install Git and a C++17 toolchain (GCC on Linux, MinGW-w64 GCC on Windows,
+Xcode Command Line Tools on macOS). Linux also needs `squashfs-tools`.
+Both builds compile the native adapter with CMake and Ninja, then freeze
+`standalone/game.py` into a ROM-free template under `dist-gui/player/`.
+`tools/build_renderer.py` checks out the pinned [FullDex sources](STANDALONE.md)
+and fetches SDL2 headers matching pygame-ce. The build checks SHA-256 for
+these inputs and the Linux AppImage runtime and caches them in
+`dist-gui/cache/`. Patching and playing work offline.
 
 The patcher embeds the output of the existing ROM patch function. Linux stores
 it after SquashFS, Windows before the PyInstaller archive, and macOS in the

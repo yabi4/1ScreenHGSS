@@ -41,7 +41,7 @@ dump. Move the whole folder together and keep it somewhere writable. Move an
 existing folder before rebuilding. Each folder contains just three items.
 
 - Launch **1ScreenHGSS.AppImage** on Linux, **1ScreenHGSS.exe** on Windows or
-  **1ScreenHGSS.app** on macOS. The built-in melonDS DS player starts the game
+  **1ScreenHGSS.app** on macOS. The built-in melonDS player starts the game
   directly, with no launcher, BIOS setup or separate emulator installation.
 - **saves/** contains raw 512 KiB cartridge saves. Copy your own `.sav` here to
   import it. The patcher leaves existing saves next to your ROM untouched.
@@ -51,12 +51,21 @@ Press **F10** or hold **L + A + D-pad Down** together to pause and open the
 menu. Repeat to resume. Use the D-pad or arrow keys to navigate, A or Enter
 to choose, and B or Esc to go back.
 
-**Graphics** uses Left and Right to cycle values. **Original** starts with a
-256 × 192 window. Other sizes come from the display's reported modes.
-**Widescreen** stretches the picture to fill the selected output (16:9 in the
-Original window). With it off, the picture stays 4:3. This scales the original
-pixels without changing the field of view or the internal DS resolution.
-**Fullscreen** uses the selected mode, or the desktop size for Original.
+**Graphics** uses Left and Right to cycle values.
+
+- **Resolution** sets the 3D render size. Original uses 192 lines. Choose a
+  display mode for sharper geometry. At 1920 × 1080 the field renders at
+  1440 × 1080 in 4:3 or 1920 × 1080 with Widescreen on.
+- **Widescreen** shows more of the overworld on both sides, including at
+  1280 × 800 or in a 341 × 192 Original window. The game can only show scenery
+  it draws. At map boundaries you may see empty space. Sprites, textures and
+  2D menus retain their original detail. The title and full-screen menus keep
+  their 4:3 framing. Touch input stays in the central DS area.
+- **Fullscreen** uses the selected mode, or the desktop size for Original.
+
+These options only affect Standalone. Existing test builds need a new player.
+To upgrade, build in a fresh folder and copy just the new executable for the
+same game into your old folder, keeping your saves and settings.
 
 **My Save → New** asks before restarting into the next unused numbered slot.
 **Select** shows valid saves, marks the active file and restarts when you choose
