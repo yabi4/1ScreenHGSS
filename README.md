@@ -127,6 +127,12 @@ your game, and you can override it; `patch.py` uses `classic` unless you pass `-
 
 ## Use
 
+The **beta** patcher offers two outputs. **Rom hack** (the default) writes the
+usual patched `.nds`. **Standalone** puts the same patched game inside an app for
+your system, alongside `saves/` and `settings.json`. Open the app to play. Press
+**F10** or hold **L + A + Down** to change graphics or switch saves.
+See the [Standalone controls and save guide](docs/USAGE.md#standalone).
+
 **Windows, macOS, Linux:** download the patcher for your system, drop your ROM on the window
 and press Patch. Nothing to install - it picks the theme to match your game, and you can
 override it. Each system also has a command-line version that takes the same arguments as
@@ -245,7 +251,9 @@ This repository contains **no game data** — no ROMs, no save files, no extract
 It is a patcher that operates on a dump you provide of a game you own. Pokémon is a
 trademark of Nintendo / Creatures / GAME FREAK, who are not affiliated with this project.
 
-Tooling is MIT licensed — see [LICENSE](LICENSE).
+The repository tooling is [MIT licensed](LICENSE). Standalone uses an embedded
+melonDS DS core. See [player licensing and sources](docs/STANDALONE.md).
+Keep generated games private because each includes your cartridge data.
 
 ## Credits
 

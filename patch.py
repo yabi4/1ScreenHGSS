@@ -20,6 +20,7 @@ except ImportError:
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from onescreen import rom as onescreen_rom  # noqa: E402
+from standalone import package  # noqa: E402
 from onescreen import themes  # noqa: E402
 from onescreen import __version__  # noqa: E402
 
@@ -29,6 +30,8 @@ def main():
         description="Patch Pokemon HeartGold/SoulSilver for single-screen play.")
     ap.add_argument("rom", help="your .nds dump")
     ap.add_argument("-o", "--output", help="output file (default: <name>-1screen.nds)")
+    ap.add_argument("--standalone", action="store_true",
+                    help="build a portable game folder instead of a .nds (-o sets the folder)")
     ap.add_argument("--no-hook", action="store_true",
                     help="static screen flips only: no ITCM code, no automatic "
                          "battle swapping and no L+R toggle")
@@ -54,13 +57,20 @@ def main():
         return
 
     dst = pathlib.Path(args.output) if args.output else \
-        src.with_name(src.stem + "-1screen.nds")
+        src.with_name(src.stem + ("-1screen" if args.standalone else "-1screen.nds"))
     if dst.resolve() == src.resolve():
         sys.exit("refusing to overwrite the source ROM; choose another -o")
 
     print(f"1ScreenHGSS - patching {src.name}")
     out = onescreen_rom.patch(data, auto_battle=not args.no_hook,
                               theme=args.theme)
+    if args.standalone:
+        try:
+            package.build(dst, out)
+        except (OSError, ValueError) as exc:
+            sys.exit(str(exc))
+        print(f"  Game     : {dst / package.GAME}")
+        return
     dst.write_bytes(out)
     print(f"  Written  : {dst}  ({len(out):,} bytes)")
     print("\nDone. Put your .sav next to it with a matching name, and set your\n"

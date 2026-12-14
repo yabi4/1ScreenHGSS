@@ -102,7 +102,7 @@ Both `IPGF` and `IPKF` were verified this way against the tested v15 builds.
 
 `tools/build_exe.py` freezes the window - or, with `--cli`, `patch.py` - with PyInstaller,
 for the system it runs on: a one-file `.exe` on Windows, an `.app` bundle and a `.zip` of it
-on macOS, a one-file binary and a `.tar.gz` of it on Linux (the archive keeps the executable
+on macOS, an AppImage and a `.tar.gz` of the plain binary on Linux (the archive keeps the executable
 bit, which downloads lose). PyInstaller cannot cross-build, so
 `.github/workflows/release.yml` runs it on Windows, Ubuntu, and macOS on both Apple silicon
 and Intel; run it from the Actions tab for the builds, or push a `v*` tag to also get them
@@ -120,6 +120,21 @@ Tcl 8 - does not load: the window still opens, without drag and drop. The python
 installers, the ones `actions/setup-python` uses, have Tk 8.6. On macOS the build makes its
 `.icns` from the committed PNG with `sips` and `iconutil`, sets the bundle's version, and
 signs it ad hoc again after editing its `Info.plist`; it is not signed with a developer ID.
+
+### Standalone player
+
+Install `squashfs-tools` on Linux. Both builds first freeze `standalone/game.py`
+into a ROM-free template under `dist-gui/player/`. The build downloads the
+platform's [melonDS DS release](STANDALONE.md) and, on Linux, the type-2
+AppImage runtime. Downloads are cached under `dist-gui/cache/` and checked
+against the SHA-256 values in `tools/build_player.py` and `tools/appimage.py`.
+Patching and playing work offline.
+
+The patcher embeds the output of the existing ROM patch function. Linux stores
+it after SquashFS, Windows before the PyInstaller archive, and macOS in the
+app resources before re-signing the bundle. Keep generated games out of
+release artifacts. Run `python -m unittest discover -s tests` for the ROM-free
+tests, including save management, the menu, controller shortcut and packaging.
 
 ## Play-test saves
 

@@ -5,7 +5,8 @@
 ### The easy way
 
 Download the patcher for your system, drop your ROM on the window (or click to browse) and
-press **Patch**. Nothing else to install — no Python, no ndspy. The patched file appears
+choose **Rom hack** for the usual patched `.nds` or **Standalone** for a playable app.
+Press **Patch**. Nothing else to install — no Python, no ndspy. The patched file appears
 next to your original, which is never modified.
 
 | system | the window | the command line |
@@ -13,7 +14,12 @@ next to your original, which is never modified.
 | Windows | `1ScreenHGSS-<version>.exe` | `1screenhgss-cli-<version>-windows-x86_64.exe` |
 | macOS, Apple silicon | `1ScreenHGSS-<version>-macos-arm64.zip` | `1screenhgss-cli-<version>-macos-arm64.tar.gz` |
 | macOS, Intel | `1ScreenHGSS-<version>-macos-x86_64.zip` | `1screenhgss-cli-<version>-macos-x86_64.tar.gz` |
-| Linux | `1ScreenHGSS-<version>-linux-x86_64.tar.gz` | `1screenhgss-cli-<version>-linux-x86_64.tar.gz` |
+| Linux | `1ScreenHGSS-<version>-linux-x86_64.AppImage` | `1screenhgss-cli-<version>-linux-x86_64.tar.gz` |
+
+On Linux, enable **Allow executing file as program** in the AppImage's file properties.
+The `.tar.gz` download also includes a plain patcher. Standalone on Linux needs
+glibc 2.38 or newer. Both AppImages can extract themselves automatically
+when FUSE is unavailable.
 
 On macOS, unzip it and move `1ScreenHGSS-<version>.app` wherever you like. It is not
 signed with an Apple developer ID, so the first time, Control-click it and choose **Open**;
@@ -27,6 +33,46 @@ command-line build. The command line takes exactly the arguments `patch.py` does
 
 The theme is chosen for you from the game — HeartGold or SoulSilver — and you can pick a
 different one before pressing Patch.
+
+### Standalone
+
+The patcher creates a **new** folder named `<ROM name>-1screen` next to your
+dump. Move the whole folder together and keep it somewhere writable. Move an
+existing folder before rebuilding. Each folder contains just three items.
+
+- Launch **1ScreenHGSS.AppImage** on Linux, **1ScreenHGSS.exe** on Windows or
+  **1ScreenHGSS.app** on macOS. The built-in melonDS DS player starts the game
+  directly, with no launcher, BIOS setup or separate emulator installation.
+- **saves/** contains raw 512 KiB cartridge saves. Copy your own `.sav` here to
+  import it. The patcher leaves existing saves next to your ROM untouched.
+- **settings.json** remembers graphics and the active save by filename.
+
+Press **F10** or hold **L + A + D-pad Down** together to pause and open the
+menu. Repeat to resume. Use the D-pad or arrow keys to navigate, A or Enter
+to choose, and B or Esc to go back.
+
+**Graphics** uses Left and Right to cycle values. **Original** starts with a
+256 × 192 window. Other sizes come from the display's reported modes.
+**Widescreen** stretches the picture to fill the selected output (16:9 in the
+Original window). With it off, the picture stays 4:3. This scales the original
+pixels without changing the field of view or the internal DS resolution.
+**Fullscreen** uses the selected mode, or the desktop size for Original.
+
+**My Save → New** asks before restarting into the next unused numbered slot.
+**Select** shows valid saves, marks the active file and restarts when you choose
+another. Save in the game's own menu before switching or closing. Unsaved
+progress is lost on restart. These files are cartridge saves, not save states.
+
+| DS control | Keyboard |
+|---|---|
+| D-pad | Arrow keys |
+| A / B | Z / X |
+| X / Y | A / S |
+| L / R | Q / W |
+| Start / Select | Enter / Right Shift |
+
+Controllers use SDL button names and also support the left stick. L + R still
+swaps screens. Click or tap the game for touch input.
 
 ### From source
 
@@ -44,9 +90,13 @@ python patch.py "Pokemon - Version Argent SoulSilver.nds"
 
 This writes `…-1screen.nds` alongside your file. The original is never modified.
 
+For Standalone from source, [build the player template](DEVELOPMENT.md#standalone-builds)
+once with `python tools/build_exe.py`. Packaged patchers already include it.
+
 Useful flags:
 
 ```bash
+python patch.py mygame.nds --standalone              # -o sets a new game folder
 python patch.py mygame.nds -o soulsilver-1screen.nds   # choose the output name
 python patch.py mygame.nds --theme heartgold           # colour scheme (below)
 python patch.py mygame.nds --identify                  # just report what the ROM is

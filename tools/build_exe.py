@@ -7,7 +7,7 @@ PyInstaller cannot cross-build, so each system makes its own:
 
     Windows   1ScreenHGSS-<version>.exe              one file, windowed
     macOS     1ScreenHGSS-<version>.app, and a .zip of it for sharing
-    Linux     1ScreenHGSS-<version>-linux-<arch>      one file
+    Linux     1ScreenHGSS-<version>-linux-<arch>.AppImage
 
 and `--cli` makes `1screenhgss-cli-<version>-<os>-<arch>` (`.exe` on Windows), a
 one-file build of patch.py that takes the same arguments. The release workflow
@@ -139,10 +139,13 @@ def main():
 
     # ';' is the separator PyInstaller wants on Windows, ':' elsewhere.
     sep = ";" if os_name == "windows" else ":"
+    from build_player import build_player
+    player = build_player(OUT, os_name, arch(), icon)
     cmd = [
         sys.executable, "-m", "PyInstaller",
         "--noconfirm", "--clean", *mode,
         "--name", name,
+        "--add-data", f"{player}{sep}player",
         "--add-data", f"{payload}{sep}onescreen/payload",
         "--add-data", f"{assets}{sep}assets",
         *(["--icon", str(icon)] if icon else []),
@@ -171,6 +174,11 @@ def main():
         if not exe.is_file():
             sys.exit(f"PyInstaller reported success but produced no {exe.name}")
         built = [exe]
+        if os_name == "linux" and not args.cli:
+            from appimage import appimage
+            image = OUT / f"{name}.AppImage"
+            appimage(exe, image, arch(), "1ScreenHGSS Patcher")
+            built.append(image)
         if os_name != "windows":
             # Downloads lose the executable bit - GitHub's artifact zips drop it -
             # so a .tar.gz carries it for anyone who fetches the build.
