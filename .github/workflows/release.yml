@@ -43,7 +43,7 @@ jobs:
         run: python tools/build_exe.py
 
       - name: The command line
-        run: python tools/build_exe.py --cli
+        run: python tools/build_exe.py --cli --reuse-player
 
       - name: The command line runs
         shell: bash

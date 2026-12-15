@@ -7,7 +7,7 @@ import subprocess
 import tarfile
 import tempfile
 from pathlib import Path
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZipFile
 
 import pygame
 from appimage import CACHE, ROOT, download
@@ -34,12 +34,10 @@ def sources(tmp):
         git('sparse-checkout', 'set', '--no-cone', *('/' + p for p in SOURCES))
         git('checkout', '--detach', REVISION)
         CACHE.mkdir(parents=True, exist_ok=True)
-        with ZipFile(archive, 'w', ZIP_DEFLATED) as z:
-            for entry in SOURCES:
-                path = repo / entry
-                for file in path.rglob('*') if path.is_dir() else [path]:
-                    if file.is_file():
-                        z.write(file, file.relative_to(repo))
+        # Sparse checkout batches the required blobs. Archive the commit
+        # itself so platform-specific checkout filters cannot change the
+        # file names or bytes used for the cross-platform checksum.
+        git('archive', '--format=zip', '-o', str(archive), REVISION, '--', *SOURCES)
 
     # Hash the files themselves so ZIP timestamps and compression don't matter.
     with ZipFile(archive) as z:
@@ -48,7 +46,7 @@ def sources(tmp):
             if not name.endswith('/'):
                 digest.update(name.encode() + b'\0' + hashlib.sha256(z.read(name)).digest())
         if digest.hexdigest() != SOURCE_HASH:
-            raise ValueError(f'Unexpected FullDex sources in {archive}')
+            raise ValueError(f'Unexpected FullDex sources in {archive} ({digest.hexdigest()})')
         z.extractall(tmp / 'fulldex')
     return archive
 

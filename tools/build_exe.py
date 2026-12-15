@@ -99,6 +99,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--cli", action="store_true",
                     help="build patch.py as a command-line program instead of the window")
+    ap.add_argument("--reuse-player", action="store_true",
+                    help="reuse the template from this job's preceding build on the same machine")
     args = ap.parse_args()
 
     try:
@@ -139,8 +141,12 @@ def main():
 
     # ';' is the separator PyInstaller wants on Windows, ':' elsewhere.
     sep = ";" if os_name == "windows" else ":"
-    from build_player import build_player
-    player = build_player(OUT, os_name, arch(), icon)
+    if args.reuse_player:
+        from standalone.package import template
+        player = template()
+    else:
+        from build_player import build_player
+        player = build_player(OUT, os_name, arch(), icon)
     cmd = [
         sys.executable, "-m", "PyInstaller",
         "--noconfirm", "--clean", *mode,
