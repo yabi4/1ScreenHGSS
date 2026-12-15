@@ -69,14 +69,14 @@ def build_renderer(work, system):
         options = []
         if system == 'windows':
             options = ['-DCMAKE_C_COMPILER=gcc', '-DCMAKE_CXX_COMPILER=g++',
-                       '-DCMAKE_ASM_COMPILER=gcc', f'-DPYGAME_SDL={package / "SDL2.dll"}']
+                       '-DCMAKE_ASM_COMPILER=gcc', f'-DPYGAME_SDL={package.as_posix()}/SDL2.dll']
         elif system == 'linux':
             library = next((package.parent / 'pygame_ce.libs').glob('libSDL2-*.so*'))
             options = [f'-DPYGAME_SDL={library}']
         build = tmp / 'build'
         subprocess.run(['cmake', '-S', ROOT / 'standalone/native', '-B', build, '-G', 'Ninja',
-                        '-DCMAKE_BUILD_TYPE=Release', f'-DFULLDEX={tmp / "fulldex"}',
-                        f'-DSDL_HEADERS={tmp / "SDL2-2.32.10/include"}', *options], check=True)
+                        '-DCMAKE_BUILD_TYPE=Release', f'-DFULLDEX={tmp.as_posix()}/fulldex',
+                        f'-DSDL_HEADERS={tmp.as_posix()}/SDL2-2.32.10/include', *options], check=True)
         subprocess.run(['cmake', '--build', build, '--parallel', str(min(os.cpu_count() or 2, 8)),
                         '--target', 'onescreen_nds'], check=True)
         suffix = {'macos': '.dylib', 'windows': '.dll'}.get(system, '.so')

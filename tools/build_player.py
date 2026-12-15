@@ -17,6 +17,11 @@ def build_player(out, system, arch, icon):
     template = out / 'player' / 'template.zip'
     template.parent.mkdir(exist_ok=True)
     core, source = build_renderer(work, system)
+    # Check native dependencies and every player entry point on the target
+    # OS before freezing. A separate process releases the DLL on Windows.
+    subprocess.run([sys.executable, '-c',
+                    'import pygame, sys; from standalone.core import Core; Core(sys.argv[1], b"")',
+                    core], cwd=ROOT, check=True)
 
     flags = ['--onefile', '--windowed']
     if system == 'macos':
