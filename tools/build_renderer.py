@@ -25,7 +25,8 @@ def sources(tmp):
         repo = tmp / 'repo'
 
         def git(*args):
-            subprocess.run(['git', '-c', 'core.autocrlf=false', *args], cwd=repo, check=True)
+            subprocess.run(['git', '-c', 'core.autocrlf=false', '-c', 'core.eol=lf', *args],
+                           cwd=repo, check=True)
 
         repo.mkdir()
         git('init', '-q')
@@ -35,8 +36,8 @@ def sources(tmp):
         git('checkout', '--detach', REVISION)
         CACHE.mkdir(parents=True, exist_ok=True)
         # Sparse checkout batches the required blobs. Archive the commit
-        # itself so platform-specific checkout filters cannot change the
-        # file names or bytes used for the cross-platform checksum.
+        # itself with LF endings (FullDex specifies text=auto) to keep the
+        # source hash identical on Windows, macOS and Linux.
         git('archive', '--format=zip', '-o', str(archive), REVISION, '--', *SOURCES)
 
     # Hash the files themselves so ZIP timestamps and compression don't matter.
