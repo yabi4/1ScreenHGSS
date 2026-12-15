@@ -130,7 +130,7 @@ your game, and you can override it; `patch.py` uses `classic` unless you pass `-
 The **beta** patcher offers two outputs. **Rom hack** (the default) writes the
 usual patched `.nds`. **Standalone** puts the same patched game inside an app for
 your system, alongside `saves/` and `settings.json`. Open the app to play. Press
-**F10** or hold **L + A + Down** to change graphics or switch saves.
+**F10** or **L + Start** to pause, change graphics, switch saves, reset or exit.
 See the [Standalone controls and save guide](docs/USAGE.md#standalone).
 
 **Windows, macOS, Linux:** download the patcher for your system, drop your ROM on the window

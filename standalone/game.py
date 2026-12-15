@@ -11,6 +11,7 @@ from pygame._sdl2 import controller
 
 from standalone.core import AUDIO_RATE, FPS, Core, library
 from standalone.menu import Menu
+from standalone.overlay import Overlay
 from standalone.package import game_data
 from standalone.storage import ORIGINAL, Storage
 
@@ -21,7 +22,7 @@ PAD = (pg.CONTROLLER_BUTTON_B, pg.CONTROLLER_BUTTON_Y, pg.CONTROLLER_BUTTON_BACK
        pg.CONTROLLER_BUTTON_START, pg.CONTROLLER_BUTTON_DPAD_UP, pg.CONTROLLER_BUTTON_DPAD_DOWN,
        pg.CONTROLLER_BUTTON_DPAD_LEFT, pg.CONTROLLER_BUTTON_DPAD_RIGHT, pg.CONTROLLER_BUTTON_A,
        pg.CONTROLLER_BUTTON_X, pg.CONTROLLER_BUTTON_LEFTSHOULDER, pg.CONTROLLER_BUTTON_RIGHTSHOULDER)
-CHORD = (1 << 10) | (1 << 8) | (1 << 5)
+CHORD = (1 << 10) | (1 << 3)  # L + Start
 ACTIONS = {0: 'back', 4: 'up', 5: 'down', 6: 'left', 7: 'right', 8: 'accept'}
 
 
@@ -39,7 +40,7 @@ class Controls:
     def poll(self, paused):
         action = None
         for event in pg.event.get():
-            if event.type == pg.QUIT:
+            if event.type in (pg.QUIT, pg.WINDOWCLOSE):
                 return 'quit', 0
             if event.type in (pg.CONTROLLERDEVICEADDED, pg.CONTROLLERDEVICEREMOVED):
                 self.connect()
@@ -90,61 +91,29 @@ def audio_output(core):
         return None  # allow play without an audio device
 
 
-def draw_menu(screen, menu):
-    w, h = screen.get_size()
-    scale = min(w / 256, h / 192)
-    width, height = round(256 * scale), round(192 * scale)
-    panel = pg.Surface((width, height))
-    panel.fill('#142337')
-    rows = menu.rows()
-    first = max(0, min(menu.index - 2, len(rows) - 5))
-    font = pg.font.Font(None, round(17 * scale))
-    small = pg.font.Font(None, round(13 * scale))
-
-    def text(label, x, y, color='#f2f6ff', face=font, right=False, limit=222):
-        while len(label) > 3 and face.size(label)[0] > limit * scale:
-            label = label[:-4] + '...'
-        line = face.render(label, True, color)
-        panel.blit(line, (round(x*scale) - (line.get_width() if right else 0),
-                          round(y*scale - line.get_height()/2)))
-
-    text(menu.page, 14, 17, '#7ee5d4')
-    if menu.page == 'Select' and rows:
-        text(f'{menu.index + 1} / {len(rows)}', 241, 17, face=small, right=True)
-    if menu.page == 'New':
-        text('Restart the game and create a new save?', 14, 49, face=small)
-        text('Your current save will be kept.', 14, 64, face=small)
-    if not rows:
-        text('No 512 KiB saves found.', 14, 62)
-    for i, (name, value) in enumerate(rows[first:first + 5], first):
-        y = (94 if menu.page == 'New' else 45) + (i - first) * 25
-        selected = i == menu.index
-        if selected:
-            pg.draw.rect(panel, '#7ee5d4', (9*scale, (y-11)*scale, 238*scale, 22*scale),
-                         border_radius=round(4*scale))
-        color = '#102538' if selected else '#f2f6ff'
-        text(name, 16, y, color, limit=166 if value else 222)
-        text(value, 240, y, color, right=True)
-    hint = 'Left / Right   Change' if menu.page == 'Graphics' else 'A / Enter   Select'
-    text(hint, 14, 175, '#b4c6df', small)
-    text('B / Esc   Back', 242, 175, '#b4c6df', small, right=True)
-    screen.blit(panel, ((w-width)//2, (h-height)//2))
+def create_window(desktop, fullscreen):
+    # The window and its SDL ID live for the whole session. Keep its shape
+    # independent of the current render setting, including Original.
+    w, h = desktop
+    width = min(1280, w * 4 // 5)
+    size = width, round(width * h / w)
+    window = pg.Window('1ScreenHGSS', size=size, position=pg.WINDOWPOS_CENTERED,
+                       resizable=True, fullscreen_desktop=fullscreen)
+    window.minimum_size = ORIGINAL
+    icon = Path(__file__).resolve().parent / '1screenhgss.png'
+    if not icon.is_file():
+        icon = icon.parent.parent / 'assets' / icon.name
+    window.set_icon(pg.image.load(str(icon)))
+    return window
 
 
-def display(settings):
-    size = settings.resolution
-    if size == ORIGINAL:
+def apply_display(window, settings, was_fullscreen):
+    if settings.fullscreen != was_fullscreen:
         if settings.fullscreen:
-            size = pg.display.get_desktop_sizes()[0]
-        elif settings.widescreen:
-            size = (341, 192)
-    screen = pg.display.set_mode(size, pg.FULLSCREEN if settings.fullscreen else 0)
-    if not settings.fullscreen:
-        # SDL otherwise keeps the small window's old top-left corner.
-        desktop = pg.display.get_desktop_sizes()[0]
-        pg.display.set_window_position(tuple(max(0, (d - n) // 2) for d, n in zip(desktop, size)))
+            window.set_fullscreen(desktop=True)
+        else:
+            window.set_windowed()
     settings.persist()
-    return screen, viewport(settings, screen.get_rect())
 
 
 def viewport(settings, bounds):
@@ -154,12 +123,11 @@ def viewport(settings, bounds):
                  min(bounds.height, bounds.width * 3 // 4))
     ds.center = bounds.center
     target = bounds if settings.widescreen and bounds.width > ds.width else ds
-    if settings.resolution == ORIGINAL:
-        # Original stays at 192 lines even in fullscreen.
-        size = (max(256, round(target.width * 192 / target.height)), 192)
-    else:
-        size = target.size
-    return ds, target, size
+    # Resolution controls pixel density. Use the window aspect for the
+    # camera so cycling modes cannot change the field of view.
+    height = settings.resolution[1]
+    width = height * 4 // 3 if target == ds else round(height * target.w / target.h)
+    return ds, target, (width, height)
 
 
 def pointer(rect):
@@ -184,48 +152,83 @@ def present(screen, frame, view):
     screen.blit(picture, dest)
 
 
+def restart(core, storage, menu, action):
+    # Reset is a fresh boot of the same cartridge, including its latest
+    # battery-backed data. Never allocate or change slots on reset.
+    storage.flush(core.snapshot())
+    if action == 'reset':
+        name = storage.active
+    elif action == 'new':
+        name = storage.create()
+    else:
+        name = menu.names[menu.index]
+    data = storage.read(name)
+    core.close()
+    core.start(data)
+    storage.active, storage.previous = name, data
+    storage.persist()
+    menu.open(None)
+
+
 def play(core, storage):
     pg.display.init()
     pg.font.init()
-    pg.display.set_caption('1ScreenHGSS')
-    pg.display.set_icon(pg.image.load(str(Path(__file__).resolve().parent / '1screenhgss.png')))
+    desktop = pg.display.get_desktop_sizes()[0]
     modes = pg.display.list_modes()
-    menu = Menu(storage, pg.display.get_desktop_sizes()[:1] + (modes if isinstance(modes, list) else []))
-    screen, view = display(storage)
+    menu = Menu(storage, [desktop] + (modes if isinstance(modes, list) else []))
+    overlay = Overlay(core.rom)
+    window = create_window(desktop, storage.fullscreen)
+    storage.persist()
     controls = Controls()
     core.start(storage.previous)
     device = audio_output(core)
+    paused_frame = pause_view = None
     try:
         deadline = saved = time.monotonic()
         while True:
             action, buttons = controls.poll(menu.page)
-            if action == 'quit':
-                break
+            was_fullscreen = storage.fullscreen
             change = menu.press(action) if action else None
+            if action == 'quit' or change == 'quit':
+                break
             if change == 'display':
-                screen, view = display(storage)
-            elif change in ('switch', 'new'):
-                storage.flush(core.snapshot())
-                name = storage.create() if change == 'new' else menu.names[menu.index]
-                data = storage.read(name)
-                core.close()
-                core.start(data)
-                storage.active, storage.previous = name, data
-                storage.persist()
-                menu.open(None)
-            if not menu.page:
+                apply_display(window, storage, was_fullscreen)
+            elif change in ('switch', 'new', 'reset'):
+                restart(core, storage, menu, change)
+
+            # A resize or borderless toggle can invalidate SDL's old surface.
+            screen = window.get_surface()
+            if menu.page:
+                if paused_frame is None:
+                    core.audio.clear()
+                    # The surface may already have been invalidated by a
+                    # resize. Recover the last frame from the paused core.
+                    if core.frame:
+                        present(screen, core.frame, viewport(storage, screen.get_rect()))
+                    paused_frame = screen.copy()
+                    paused_frame.fill((166, 166, 166), special_flags=pg.BLEND_RGB_MULT)
+                # Always use the original frozen image, even after several
+                # settings changes. No emulation or input reaches the game.
+                if action or pause_view is None or pause_view.get_size() != screen.get_size():
+                    pause_view = pg.Surface(screen.get_size())
+                    dest = paused_frame.get_rect().fit(screen.get_rect())
+                    if dest.size == paused_frame.get_size():
+                        pause_view.blit(paused_frame, dest)
+                    else:
+                        pg.transform.scale(paused_frame, dest.size, pause_view.subsurface(dest))
+                    overlay.draw(pause_view, menu)
+                screen.blit(pause_view, (0, 0))
+            else:
+                paused_frame = pause_view = None
+                view = viewport(storage, screen.get_rect())
                 core.run(buttons, pointer(view[0]), view[2])
                 if not device or len(core.audio) > 32768:
                     core.audio.clear()
                 if time.monotonic() - saved >= 1:
                     storage.flush(core.snapshot())
                     saved = time.monotonic()
-            if menu.page:
-                screen.fill('black')
-                draw_menu(screen, menu)
-            elif core.frame:
                 present(screen, core.frame, view)
-            pg.display.flip()
+            window.flip()
             deadline += 1 / FPS
             now = time.monotonic()
             if deadline < now - 0.05:

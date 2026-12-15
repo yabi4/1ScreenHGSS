@@ -26,7 +26,7 @@ class Menu:
 
     def rows(self):
         if self.page == 'Options':
-            return [('Graphics', '>'), ('My Save', '>')]
+            return [('Graphics', '>'), ('My Save', '>'), ('RESET', ''), ('EXIT', '')]
         if self.page == 'Graphics':
             s = self.storage
             return [('Resolution', size_label(s.resolution)),
@@ -67,6 +67,8 @@ class Menu:
                 s.fullscreen = not s.fullscreen
             return 'display'
         elif button == 'accept':
+            if self.page == 'Options' and self.index >= 2:
+                return ('reset', 'quit')[self.index - 2]
             if self.page in ('Options', 'My Save'):
                 self.open(rows[self.index][0])
             elif self.page == 'New':

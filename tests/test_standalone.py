@@ -71,6 +71,56 @@ class PortableTest(unittest.TestCase):
             self.assertEqual(screen.get_at((59, 135)), game.pg.Color(edge))
             self.assertEqual(screen.get_at((60, 135)), game.pg.Color('white'))
 
+    def test_resolution_changes_density_only(self):
+        from standalone import game
+        bounds = game.pg.Rect(0, 0, 960, 540)
+        self.storage.widescreen = True
+        for mode, expected in [(ORIGINAL, (341, 192)), ((1280, 800), (1422, 800)),
+                               ((1920, 1080), (1920, 1080))]:
+            self.storage.resolution = mode
+            ds, target, size = game.viewport(self.storage, bounds)
+            self.assertEqual(ds, (120, 0, 720, 540))
+            self.assertEqual(target, bounds)
+            self.assertEqual(size, expected)
+
+    def test_only_fullscreen_changes_the_window(self):
+        from standalone import game
+        from unittest.mock import Mock
+        window = Mock()
+        self.storage.resolution = (1280, 800)
+        self.storage.widescreen = True
+        game.apply_display(window, self.storage, False)
+        self.assertEqual(window.mock_calls, [])
+        self.storage.fullscreen = True
+        game.apply_display(window, self.storage, False)
+        window.set_fullscreen.assert_called_once_with(desktop=True)
+        self.storage.fullscreen = False
+        game.apply_display(window, self.storage, True)
+        window.set_windowed.assert_called_once_with()
+        self.assertEqual(Storage(self.folder).resolution, (1280, 800))
+
+    def test_reset_reboots_the_current_cartridge_and_exit_quits(self):
+        from standalone import game
+        from unittest.mock import Mock, call
+        menu, s = self.menu, self.storage
+        menu.press('menu')
+        self.assertEqual([name for name, _ in menu.rows()], ['Graphics', 'My Save', 'RESET', 'EXIT'])
+        core = Mock()
+        data = b'r' * SAVE_BYTES
+        core.snapshot.return_value = data
+        for key in ('down', 'down'):
+            menu.press(key)
+        action = menu.press('accept')
+        self.assertEqual(action, 'reset')
+        game.restart(core, s, menu, action)
+        self.assertEqual(core.mock_calls, [call.snapshot(), call.close(), call.start(data)])
+        self.assertIsNone(menu.page)
+        self.assertEqual(s.names(), ['Save 01.sav'])
+        self.assertEqual(Storage(self.folder).previous, data)
+        menu.press('menu')
+        menu.press('up')
+        self.assertEqual(menu.press('accept'), 'quit')
+
     def test_field_addresses(self):
         from standalone.core import field_addresses
         header = b'1SGS' + bytes(8)
@@ -142,15 +192,24 @@ class PortableTest(unittest.TestCase):
         from unittest.mock import MagicMock
         pad = MagicMock()
         pad.get_axis.return_value = 0
-        pressed = {game.PAD[i] for i in (5, 8, 10)}
+        pressed = {game.PAD[i] for i in (3, 10)}
         pad.get_button.side_effect = pressed.__contains__
         with patch.object(game.controller, 'init'), patch.object(game.Controls, 'connect'), \
              patch.object(game.pg.event, 'get', return_value=[]), \
              patch.object(game.pg.key, 'get_pressed', return_value=dict.fromkeys(game.KEYS, False)):
             controls = game.Controls()
             controls.pad = pad
+            old = {game.PAD[i] for i in (5, 8, 10)}
+            pad.get_button.side_effect = old.__contains__
+            self.assertEqual(controls.poll(False), (None, (1 << 5) | (1 << 8) | (1 << 10)))
+            pad.get_button.side_effect = pressed.__contains__
             self.assertEqual(controls.poll(False), ('menu', 0))
             self.assertEqual(controls.poll(True), (None, 0))
+            pressed.remove(game.PAD[3])
+            self.assertEqual(controls.poll(True), (None, 0))
+            pressed.add(game.PAD[3])
+            self.assertEqual(controls.poll(True), ('menu', 0))
+            self.assertEqual(controls.poll(False), (None, 0))
             pressed.clear()
             controls.poll(True)
             pressed.add(game.PAD[8])

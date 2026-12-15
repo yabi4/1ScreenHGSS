@@ -47,21 +47,27 @@ existing folder before rebuilding. Each folder contains just three items.
   import it. The patcher leaves existing saves next to your ROM untouched.
 - **settings.json** remembers graphics and the active save by filename.
 
-Press **F10** or hold **L + A + D-pad Down** together to pause and open the
-menu. Repeat to resume. Use the D-pad or arrow keys to navigate, A or Enter
-to choose, and B or Esc to go back.
+Press **F10** or **L + Start** on the controller to pause. A black and white
+window appears over the frozen game using the font from your own cartridge.
+Repeat the shortcut to resume. Navigate with the D-pad or arrows, choose with
+A or Enter, and go back with B or Esc.
 
-**Graphics** uses Left and Right to cycle values.
+**Graphics** uses Left and Right to cycle values. Drag the window edges to
+resize it. Changes to the rendering take effect when you resume.
 
-- **Resolution** sets the 3D render size. Original uses 192 lines. Choose a
-  display mode for sharper geometry. At 1920 × 1080 the field renders at
-  1440 × 1080 in 4:3 or 1920 × 1080 with Widescreen on.
-- **Widescreen** shows more of the overworld on both sides, including at
-  1280 × 800 or in a 341 × 192 Original window. The game can only show scenery
-  it draws. At map boundaries you may see empty space. Sprites, textures and
+- **Resolution** changes pixel density while keeping the window size and
+  field of view. Original uses 192 lines. The selected mode sets the 3D render
+  height and the width follows the view. In a 16:9 window at 1080p the field
+  renders at 1440 × 1080 in 4:3 or 1920 × 1080 with Widescreen on.
+- **Widescreen** shows extra scenery to the sides when the window is wider
+  than 4:3. At map boundaries you may see empty space. Sprites, textures and
   2D menus retain their original detail. The title and full-screen menus keep
   their 4:3 framing. Touch input stays in the central DS area.
-- **Fullscreen** uses the selected mode, or the desktop size for Original.
+- **Fullscreen** switches the same window to borderless desktop fullscreen.
+  Switch it off to return to the window.
+
+**RESET** reboots the game with the current save slot. **EXIT** closes the
+player. Both actions are immediate. Save in the game first to keep your progress.
 
 These options only affect Standalone. Existing test builds need a new player.
 To upgrade, build in a fresh folder and copy just the new executable for the
