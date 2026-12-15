@@ -28,7 +28,7 @@ Security (or run `xattr -dr com.apple.quarantine 1ScreenHGSS-<version>.app`). Th
 command-line build. The command line takes exactly the arguments `patch.py` does, below:
 
 ```bash
-./1screenhgss-cli-0.3-macos-arm64 mygame.nds --theme soulsilver
+./1screenhgss-cli-0.4-macos-arm64 mygame.nds --theme soulsilver
 ```
 
 The theme is chosen for you from the game — HeartGold or SoulSilver — and you can pick a
@@ -52,8 +52,9 @@ window appears over the frozen game using the font from your own cartridge.
 Repeat the shortcut to resume. Navigate with the D-pad or arrows, choose with
 A or Enter, and go back with B or Esc.
 
-**Graphics** uses Left and Right to cycle values. Drag the window edges to
-resize it. Changes to the rendering take effect when you resume.
+In **Graphics**, press **Left** to lower the resolution or **Right** to raise
+it. A and Enter only toggle Widescreen and Fullscreen. Drag the window edges
+to resize it. Changes to the rendering take effect when you resume.
 
 - **Resolution** changes pixel density while keeping the window size and
   field of view. Original uses 192 lines. The selected mode sets the 3D render
@@ -66,17 +67,18 @@ resize it. Changes to the rendering take effect when you resume.
 - **Fullscreen** switches the same window to borderless desktop fullscreen.
   Switch it off to return to the window.
 
-**RESET** reboots the game with the current save slot. **EXIT** closes the
-player. Both actions are immediate. Save in the game first to keep your progress.
-
-These options only affect Standalone. Existing test builds need a new player.
-To upgrade, build in a fresh folder and copy just the new executable for the
-same game into your old folder, keeping your saves and settings.
+**RESET** asks before rebooting the game with your current save slot.
+**Cancel** is selected by default. **EXIT** closes the player immediately.
+Save in the game first to keep your progress.
 
 **My Save → New** asks before restarting into the next unused numbered slot.
 **Select** shows valid saves, marks the active file and restarts when you choose
 another. Save in the game's own menu before switching or closing. Unsaved
-progress is lost on restart. These files are cartridge saves, not save states.
+progress is lost on restart. These files are ordinary cartridge saves.
+
+To upgrade Standalone, build the same game in a fresh folder. Close the game
+and copy the new executable or app into your old folder. Keep your existing
+`saves/` and `settings.json`.
 
 | DS control | Keyboard |
 |---|---|

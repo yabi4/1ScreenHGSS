@@ -49,8 +49,8 @@ class Overlay:
         rows = menu.rows()
         first = max(0, min(menu.index - 2, len(rows) - 5))
         visible = rows[first:first + 5]
-        width = {'Options': 112, 'Graphics': 186, 'Select': 208, 'New': 208}.get(menu.page, 120)
-        top = 62 if menu.page == 'New' else 28
+        width = {'Options': 112, 'Graphics': 186, 'Select': 208, 'New': 208, 'RESET': 208}.get(menu.page, 120)
+        top = 62 if menu.page in ('New', 'RESET') else 28
         height = top + 19 * max(1, len(visible)) + 28
         panel = pg.Surface((width + 3, height + 3), pg.SRCALPHA)
         for offset, fill in ((3, 'black'), (0, 'white')):
@@ -81,6 +81,9 @@ class Overlay:
         if menu.page == 'New':
             text('Restart and create a new save?', 12, 27)
             text('Your current save will be kept.', 12, 43)
+        elif menu.page == 'RESET':
+            text('Restart the game?', 12, 27)
+            text('Unsaved progress will be lost.', 12, 43)
         if not rows:
             text('No 512 KiB saves found.', 12, top)
         for i, (name, value) in enumerate(visible):
@@ -97,11 +100,8 @@ class Overlay:
         return panel
 
     def draw(self, screen, menu):
-        # Whole-number scaling keeps the glyphs and frame crisp. Place the
-        # window to the right so the player remains visible in the field.
+        # Whole-number scaling keeps the glyphs and frame crisp.
         width, height = screen.get_size()
-        panel = self.panel(menu)
         scale = max(1, min(width // 256, height // 192))
-        panel = pg.transform.scale_by(panel, scale)
-        screen.blit(panel, (width - panel.get_width() - 9 * scale,
-                            (height - panel.get_height()) // 2))
+        panel = pg.transform.scale_by(self.panel(menu), scale)
+        screen.blit(panel, panel.get_rect(center=screen.get_rect().center))

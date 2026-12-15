@@ -105,8 +105,14 @@ for the system it runs on: a one-file `.exe` on Windows, an `.app` bundle and a 
 on macOS, an AppImage and a `.tar.gz` of the plain binary on Linux (the archive keeps the executable
 bit, which downloads lose). PyInstaller cannot cross-build, so
 `.github/workflows/release.yml` runs it on Windows, Ubuntu, and macOS on both Apple silicon
-and Intel; run it from the Actions tab for the builds, or push a `v*` tag to also get them
-in a draft release.
+and Intel. Push to `beta` or run it manually from Actions to get test builds.
+
+The squash merge that first adds `docs/release-notes/v0.4.md` to `main`
+triggers a fresh build of that commit. After all four platform builds pass,
+the workflow drafts **v0.4** with the patchers, screenshots, notes and SHA-256
+checksums. Review it under **Releases** before publishing. There is no need to
+push a separate v0.4 tag. Later pushes to `main` skip this step. Pushing a
+`v*` tag still drafts a release if one doesn't already exist.
 
 ```bash
 pip install -r requirements-build.txt

@@ -26,7 +26,7 @@ is derived from [ssrecomp](https://github.com/ClickingMaster/ssrecomp) and
 [melonDS](https://github.com/melonDS-emu/melonDS). The player bundles the
 upstream source files, LICENSE and NOTICE in
 `fulldex-d13ee949642113e8871d70e11a21832c0d170e0e.zip`. The host adapter and
-build scripts are in [1ScreenHGSS](https://github.com/yabi4/1ScreenHGSS/tree/beta).
+build scripts are in [1ScreenHGSS](https://github.com/yabi4/1ScreenHGSS/tree/v0.4).
 See [the build instructions](DEVELOPMENT.md#standalone-player) to reproduce it.
 
 The frontend uses [pygame-ce 2.5.6](https://github.com/pygame-community/pygame-ce/tree/2.5.6)

@@ -19,7 +19,7 @@ class PortableTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.folder = Path(temp.name)
         self.storage = Storage(self.folder)
-        self.menu = Menu(self.storage, [(1280, 800), (1280, 800), (1920, 1080)])
+        self.menu = Menu(self.storage, [(1920, 1080), (1280, 800), (1280, 800)])
 
     def test_graphics(self):
         menu = self.menu
@@ -27,10 +27,16 @@ class PortableTest(unittest.TestCase):
         menu.press('accept')
         self.assertEqual(menu.rows(), [('Resolution', 'Original'),
                                        ('Widescreen', 'OFF'), ('Fullscreen', 'OFF')])
-        for size in [(1280, 800), (1920, 1080), ORIGINAL]:
+        self.assertIsNone(menu.press('left'))
+        for size in [(1280, 800), (1920, 1080)]:
             self.assertEqual(menu.press('right'), 'display')
             self.assertEqual(self.storage.resolution, size)
-        for key in ('left', 'down', 'accept', 'down', 'right'):
+            self.assertIsNone(menu.press('accept'))
+            self.assertEqual(self.storage.resolution, size)
+        self.assertIsNone(menu.press('right'))
+        self.assertEqual(menu.press('left'), 'display')
+        self.assertEqual(self.storage.resolution, (1280, 800))
+        for key in ('right', 'down', 'accept', 'down', 'right'):
             menu.press(key)
         self.storage.persist()
         loaded = Storage(self.folder)
@@ -38,6 +44,31 @@ class PortableTest(unittest.TestCase):
         self.assertEqual(loaded.resolution, (1920, 1080))
         Menu(loaded, [(1280, 800)])
         self.assertEqual(loaded.resolution, ORIGINAL)
+
+    def test_menu_is_centered(self):
+        from standalone.game import Overlay, pg
+        overlay = Overlay.__new__(Overlay)
+        panel = pg.Surface((115, 135))
+        panel.fill('white')
+        for size in ((256, 192), (951, 601), (1920, 1080)):
+            screen = pg.Surface(size)
+            with patch.object(overlay, 'panel', return_value=panel):
+                overlay.draw(screen, self.menu)
+            screen.set_colorkey('black')
+            self.assertEqual(screen.get_bounding_rect().center, screen.get_rect().center)
+
+    def test_default_audio_and_stalled_queue(self):
+        from standalone import game
+        with patch.object(game.pg.mixer, 'init') as init, patch.object(game.pg.mixer, 'Channel'), \
+             patch.object(game.pg.mixer, 'Sound') as sound:
+            channel = game.audio_output()
+            self.assertNotIn('devicename', init.call_args.kwargs)
+            samples = bytearray(32768)
+            game.play_audio(channel, samples)
+            channel.stop.assert_called_once()
+            channel.queue.assert_called_once_with(sound.return_value)
+            self.assertLess(len(sound.call_args.kwargs['buffer']), 32768)
+            self.assertFalse(samples)
 
     def test_world_and_touch_viewports(self):
         from standalone import game
@@ -110,6 +141,14 @@ class PortableTest(unittest.TestCase):
         core.snapshot.return_value = data
         for key in ('down', 'down'):
             menu.press(key)
+        for cancel in ('accept', 'back'):
+            self.assertIsNone(menu.press('accept'))
+            self.assertEqual((menu.page, menu.index), ('RESET', 0))
+            self.assertEqual(menu.rows()[0][0], 'Cancel')
+            self.assertIsNone(menu.press(cancel))
+            self.assertEqual((menu.page, menu.index), ('Options', 2))
+        menu.press('accept')
+        menu.press('down')
         action = menu.press('accept')
         self.assertEqual(action, 'reset')
         game.restart(core, s, menu, action)

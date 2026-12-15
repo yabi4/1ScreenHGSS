@@ -1,5 +1,21 @@
 # Changelog
 
+## `V0.4`
+
+- **Standalone** builds a portable Windows executable, macOS app or Linux
+  AppImage from your own cartridge dump. **Rom hack** remains the default
+  and writes a patched `.nds`. The CLI accepts `--standalone`.
+- **F10** or **L + Start** pauses the game. The centered menu uses the
+  cartridge font and offers Graphics, My Save, RESET and EXIT.
+- **Graphics** can render 3D at higher resolutions, show more of the
+  overworld on both sides and switch to borderless fullscreen.
+- **My Save** creates or selects a 512 KiB save in `saves/`. The player
+  remembers the active file and display settings in `settings.json`.
+- **Battles** keep the scene visible when the command menu returns after
+  damage. This fixes a brief flash of the lower screen in both outputs
+  ([#5](https://github.com/yabi4/1ScreenHGSS/issues/5), payload v37).
+- The Linux patcher is available as an AppImage and a tar archive.
+
 ## `V0.3`
 
 Built against the full decompilation of HeartGold/SoulSilver

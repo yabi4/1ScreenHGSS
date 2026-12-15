@@ -10,7 +10,9 @@ def size_label(size):
 class Menu:
     def __init__(self, storage, modes):
         self.storage = storage
-        self.modes = list(dict.fromkeys([ORIGINAL, *modes]))
+        # The renderer uses vertical lines for density. SDL often returns
+        # desktop modes in descending order.
+        self.modes = [ORIGINAL] + sorted(set(modes) - {ORIGINAL}, key=lambda m: (m[1], m[0]))
         if storage.resolution not in self.modes:
             storage.resolution = ORIGINAL
         self.page = None
@@ -34,6 +36,8 @@ class Menu:
                     ('Fullscreen', 'ON' if s.fullscreen else 'OFF')]
         if self.page == 'My Save':
             return [('New', '>'), ('Select', '>')]
+        if self.page == 'RESET':
+            return [('Cancel', ''), ('Reset game', '')]
         if self.page == 'New':
             return [('Cancel', ''), ('Restart and create save', '')]
         if self.page == 'Select':
@@ -48,7 +52,7 @@ class Menu:
         if button == 'back':
             parent = {'Options': (None,), 'Graphics': ('Options',),
                       'My Save': ('Options', 1), 'New': ('My Save',),
-                      'Select': ('My Save', 1)}
+                      'Select': ('My Save', 1), 'RESET': ('Options', 2)}
             self.open(*parent[self.page])
             return
         rows = self.rows()
@@ -59,22 +63,26 @@ class Menu:
         elif self.page == 'Graphics' and button in ('accept', 'left', 'right'):
             s = self.storage
             if self.index == 0:
+                if button == 'accept':
+                    return
                 i = self.modes.index(s.resolution) + (-1 if button == 'left' else 1)
-                s.resolution = self.modes[i % len(self.modes)]
+                if not 0 <= i < len(self.modes):
+                    return
+                s.resolution = self.modes[i]
             elif self.index == 1:
                 s.widescreen = not s.widescreen
             else:
                 s.fullscreen = not s.fullscreen
             return 'display'
         elif button == 'accept':
-            if self.page == 'Options' and self.index >= 2:
-                return ('reset', 'quit')[self.index - 2]
+            if self.page == 'Options' and rows[self.index][0] == 'EXIT':
+                return 'quit'
             if self.page in ('Options', 'My Save'):
                 self.open(rows[self.index][0])
-            elif self.page == 'New':
+            elif self.page in ('New', 'RESET'):
                 if self.index:
-                    return 'new'
-                self.open('My Save')
+                    return self.page.lower()
+                self.press('back')
             elif self.page == 'Select':
                 if self.names[self.index] != self.storage.active:
                     return 'switch'

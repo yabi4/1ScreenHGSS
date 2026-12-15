@@ -269,6 +269,41 @@ def test_battle_menu_id_and_cursor():
     assert h.call("OneScreen_BattleYesNo") == yn_set | 0
 
 
+def test_battle_no_move_list_flash_after_damage():
+    h = Hook()
+    put_command_sets(h)
+    bs, bi = battle(h, menu_id=11)
+    h.w32(h.r32(h.var("cfg_app_callback")), h.r32(h.var("cfg_ov12_lo")) + 1)
+    slot = h.r32(h.var("cfg_battle_state"))
+    h.w32(slot + 4, 1)  # active overlay
+
+    def poll(overlay, menu):
+        h.w32(slot, overlay)
+        h.w8(bi + BI_CURMENU, menu)
+        h.call("OneScreen_AutoBattle")
+        return h.r16(POWCNT1) & SWAP_BIT
+
+    # SoulSilver leaves the previous move list in curMenuId through the
+    # first menu read after overlay 10 loads. The root menu follows it.
+    assert poll(7, 11)                 # executing the turn
+    assert poll(10, 11)                # phase change
+    assert poll(10, 11)                # stale move list
+    assert poll(10, 3)                 # command menu
+    assert not poll(10, 11)            # choosing Fight still swaps at once
+    assert poll(10, 3)
+    assert poll(10, 0xFF)              # no live menu during a change
+    assert not poll(10, 11)            # still the same command phase
+
+    # Even a move list that opens directly must appear if it stays open.
+    assert poll(7, 11)
+    assert poll(10, 11)
+    assert poll(10, 11)
+    assert not poll(10, 11)
+    assert poll(10, 3)
+    h.w8(bs + BS_GRAPHICS_MODE, 3)
+    assert not poll(8, 11)             # bag and party own their own screen
+
+
 def test_battle_exec_publishes_only_in_battle_main():
     h = Hook()
     bs, _bi = battle(h, menu_id=0)

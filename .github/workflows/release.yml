@@ -1,19 +1,46 @@
-# Build the standalone patcher on every system it ships for - PyInstaller cannot
-# cross-build - and, for a v* tag, put them all in a DRAFT release to review.
-# Push to beta or run it by hand to get builds without a release.
+# Beta and manual runs build patchers. The v0.4 squash merge and version
+# tags also prepare an unpublished release for review.
 name: release
 
 on:
   workflow_dispatch:
   push:
-    branches: [beta]
+    branches: [beta, main]
     tags: ["v*"]
 
 permissions:
   contents: read
 
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      build: ${{ steps.plan.outputs.build }}
+      tag: ${{ steps.plan.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          fetch-depth: 2
+      - id: plan
+        shell: bash
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
+            # Only the commit introducing the v0.4 notes should create this draft.
+            added=$(git diff --name-only --diff-filter=A HEAD^ HEAD -- docs/release-notes/v0.4.md)
+            if [[ -z "$added" ]]; then
+              exit 0
+            fi
+            grep -Fxq '__version__ = "0.4"' onescreen/__init__.py
+            echo "tag=v0.4" >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+          fi
+          echo "build=true" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -65,8 +92,9 @@ jobs:
   release:
     permissions:
       contents: write
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    if: needs.plan.outputs.tag != ''
+    needs: [plan, build]
+    concurrency: draft-${{ needs.plan.outputs.tag }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -76,20 +104,30 @@ jobs:
           path: dist
           merge-multiple: true
 
-      # docs/release-notes/<tag>.md, when there is one, is the release's text, with
-      # every file's SHA-256 put under it. Without one, GitHub writes the notes from
-      # the commits.
       - name: Draft the release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        shell: bash
         run: |
-          notes="docs/release-notes/$GITHUB_REF_NAME.md"
+          # Preserve an existing draft and any edits the maintainer made to it.
+          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
+          if grep -Fxq -- "$TAG" <<< "$releases"; then
+            echo "Release $TAG already exists."
+            exit 0
+          fi
+          notes="docs/release-notes/$TAG.md"
           if [ -f "$notes" ]; then
-            { cat "$notes"; echo; echo '```'; (cd dist && sha256sum *); echo '```'; } > release-notes.md
+            # Relative links work in the repository. Pin release images and
+            # guides to the build commit so they work even in an untagged draft.
+            sed -e "s|](\.\./img/|](https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/docs/img/|g" \
+                -e "s|](\.\./|]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/|g" \
+                "$notes" > release-notes.md
+            { echo; echo '```'; (cd dist && sha256sum *); echo '```'; } >> release-notes.md
             text=(--notes-file release-notes.md)
           else
             text=(--generate-notes)
           fi
-          gh release create "$GITHUB_REF_NAME" dist/* \
-            --draft --title "1ScreenHGSS $GITHUB_REF_NAME" "${text[@]}" \
+          gh release create "$TAG" dist/* --target "$GITHUB_SHA" \
+            --draft --title "1ScreenHGSS $TAG" "${text[@]}" \
             --repo "$GITHUB_REPOSITORY"

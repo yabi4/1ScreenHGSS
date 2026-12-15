@@ -1,6 +1,7 @@
 """Single-game SDL window. Only the selected cartridge's top screen is shown."""
 
 import os
+import sys
 import time
 from pathlib import Path
 
@@ -75,20 +76,34 @@ class Controls:
         return action, buttons & ~self.blocked
 
 
-def audio_output(core):
-    def fill(device, stream):
-        n = min(len(stream), len(core.audio))
-        stream[:] = bytes(core.audio[:n]).ljust(len(stream), b'\0')
-        del core.audio[:n]
-
+def audio_output():
+    # SDL's first enumerated device can be an unused HDMI port. Let the
+    # mixer open the system default and convert to the hardware sample rate.
     try:
-        sdl.init_subsystem(sdl.INIT_AUDIO)
-        device = sdl.AudioDevice(sdl.get_audio_device_names()[0], False, AUDIO_RATE, sdl.AUDIO_S16,
-                                 2, 1024, 0, fill)
-        device.pause(0)
-        return device
-    except (pg.error, sdl.error, IndexError):
-        return None  # allow play without an audio device
+        pg.mixer.init(frequency=AUDIO_RATE, size=-16, channels=2, buffer=512, allowedchanges=0)
+        return pg.mixer.Channel(0)
+    except pg.error as exc:
+        print(f'Audio unavailable: {exc}', file=sys.stderr)
+        return None
+
+
+def play_audio(channel, samples):
+    # Queue about two emulated frames at a time. Keep the next buffer ready
+    # across display jitter without letting delayed sound pile up.
+    if channel is None:
+        samples.clear()
+        return
+    chunk = 4 * 1536  # stereo PCM, two bytes per channel
+    if len(samples) < chunk:
+        return
+    if channel.get_queue() is not None:
+        if len(samples) < 3 * chunk:
+            return
+        # Recover a stalled mixer without replaying a backlog.
+        channel.stop()
+        del samples[:-chunk]
+    channel.queue(pg.mixer.Sound(buffer=bytes(samples)))
+    samples.clear()
 
 
 def create_window(desktop, fullscreen):
@@ -181,7 +196,7 @@ def play(core, storage):
     storage.persist()
     controls = Controls()
     core.start(storage.previous)
-    device = audio_output(core)
+    channel = audio_output()
     paused_frame = pause_view = None
     try:
         deadline = saved = time.monotonic()
@@ -201,6 +216,8 @@ def play(core, storage):
             if menu.page:
                 if paused_frame is None:
                     core.audio.clear()
+                    if channel is not None:
+                        channel.stop()
                     # The surface may already have been invalidated by a
                     # resize. Recover the last frame from the paused core.
                     if core.frame:
@@ -222,8 +239,7 @@ def play(core, storage):
                 paused_frame = pause_view = None
                 view = viewport(storage, screen.get_rect())
                 core.run(buttons, pointer(view[0]), view[2])
-                if not device or len(core.audio) > 32768:
-                    core.audio.clear()
+                play_audio(channel, core.audio)
                 if time.monotonic() - saved >= 1:
                     storage.flush(core.snapshot())
                     saved = time.monotonic()
@@ -235,8 +251,8 @@ def play(core, storage):
                 deadline = now
             time.sleep(max(0, deadline - now))
     finally:
-        if device:
-            device.close()
+        if channel is not None:
+            pg.mixer.quit()
         if core.loaded:
             storage.flush(core.snapshot())
 
