@@ -2,6 +2,14 @@
 
 ## `v0.5-beta`
 
+- The PC mailbox shows the open letter until you close it. Pokégear calls
+  switch between speech and reply choices and return to contacts on hangup.
+- The X menu uses the live Trainer name when it fits, with the localized
+  Trainer label as a fallback.
+- Select switches views on the Trainer card, Voltorb Flip, Pal Pad friend
+  details, Apricorn Box, Alph puzzle and Dowsing Machine (payload v42).
+  Thanks to [ClickingMaster](https://github.com/ClickingMaster/pokeheartgold-single-screen)
+  for the screen transitions and app-specific shortcuts.
 - Egg nickname choices appear beside the question for both ordinary eggs
   and Manaphy. Up and Down move the highlight, A confirms and B declines.
 - Certificates stay in place after the initial pause. Credits start on the

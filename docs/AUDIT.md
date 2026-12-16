@@ -246,9 +246,11 @@ and the Pokégear was the largest touch surface in the whole audit at 187 refere
 - [ ] Move deletion and comparing known moves in the Move Relearner (the main list was play-tested)
 - [ ] Mail writing (Easy Chat)
 - [ ] Voltorb Flip
-- [ ] Apricorn box, berry pots
-- [ ] Pal Pad, view rankings (app-table entries added in v0.3, unplayed)
-- [ ] Trainer card pages (the signature page is expected to fail)
+- [x] Apricorn Box descriptions (v42)
+- [ ] Berry pots
+- [x] Pal Pad friend details (v42)
+- [ ] View rankings
+- [x] Trainer card and badge case (v42). Signature requires touch
 
 A unique OverlayManager template gives the patcher a place to inspect the current state.
 45 of 129 overlays expose exactly one template. Some transitions happen inside a task or
@@ -256,12 +258,12 @@ VBlank callback and need a more specific hook.
 
 ## v0.5 review of screens that change during use
 
-Compared payload v39 with [ClickingMaster's single-screen fork][fork]. Payload v41 addresses three of these cases. A working list or animation can still hide the next input.
+Compared payload v39 with [ClickingMaster's single-screen fork][fork]. Payloads v41 and v42 address these cases. A working list or animation can still hide the next input.
 The checks below used the French SoulSilver dump (IPGF). Addresses identify
 observations on that build only. Verify code and overlay identity before patching
 another build, since several overlays reuse the same RAM.
 
-### Implemented in v41 and remaining checks
+### Implemented in v41 and v42
 
 1. **Egg nickname prompt, overlay 95.** Both [hatching scenes][egg] use a
    separate Yes/No menu. The question is on MAIN_1 at base tile 59, so the
@@ -278,7 +280,7 @@ another build, since several overlays reuse the same RAM.
 2. **PC mailbox, overlay 103.** The [list and letter][mailtext] use different
    engines. The retail dispatcher at `0x021ED2F4` calls a state table. Read
    returns state 15 and closing goes through a sprite flash before state 16.
-   Follow [the letter's lifetime][mail] so it stays visible during the flash.
+   The v42 hook follows [the letter's lifetime][mail] through the flash.
    Check Read, Close, Give, Erase cancellation and return from the party.
    This is separate from composing mail in Easy Chat.
 3. **Certificates, overlay 78.** [Both copies scroll][cert]. Starting in state
@@ -296,28 +298,27 @@ another build, since several overlays reuse the same RAM.
    The End. L + R changes the view between those two points. Test the first completion
    and a replay, including the final screen.
 
+### v42 checks
+
 Run `python tools/check_scenes.py patched.nds` on IPGF with Unicorn.
-The test runs the installed cursor, certificate state machine and credits
-callback. It checks the choice tiles, input results, scroll position and
-display register. In-game checks remain open. The PC mailbox is still pending.
+The tests run the installed scene hooks with stubbed game services.
+The mailbox test drives the dispatcher with simulated state returns.
+The French SoulSilver standalone player also passed these in-game checks.
 
-### Other leads
+- PC mailbox opened a letter and returned to the list on B.
+- A [Pokégear call][phone] to Mom switched from dialogue to the savings
+  choices, back to speech and then to the contact list.
+- The X menu showed the [live Trainer label][name] on first open and
+  after returning from the card. See [the window checks](FINDINGS.md#the-trainer-card-row-uses-the-live-name).
+- Select switched between the [Trainer card][card] and badge case, showed
+  [Apricorn descriptions][apricorn] and revealed [Pal Pad details][pal].
+  Closing the details page returned to the roster.
 
-- [Pokégear calls][phone] switch between speech and reply choices. Test a
-  branching conversation separately from the contact list.
-- Check the hidden details on the [Pal Pad][pal], [Apricorn Box][apricorn],
-  [trainer card][card] and [Voltorb Flip][flip]. Try L+R first. A second
-  shortcut is only useful if the current one is awkward or gets overridden.
-  Avoid a global Select binding. The [Pokédex list][dex] already uses it
-  to change language in the original game.
-- The generic Trainer label in [our earlier notes](FINDINGS.md#the-trainer-card-row-cannot-show-your-name)
-  could use the [live icon label][name]. The game already expands the player
-  name and rasterizes it into a 72-pixel window. Check the source window's
-  lifetime, fit the menu cell (64 pixels on IPGF) and remap its palette. Keep the
-  generic label if the name cannot fit.
-- The fork adds a view switch to the [Alph puzzle][alph] and the [Dowsing
-  Machine][radar]. Tile manipulation and radar scanning still read touch.
-  A controller-only solution would need additional input handling.
+[Voltorb Flip][flip], the [Alph picture][alph] and [Dowsing radar][radar]
+still need in-game checks. Select is local to verified app routines, leaving
+the [Pokédex language button][dex] alone. Puzzle movement, radar scanning
+and signatures still need touch. Also check incoming calls, mail Give and
+Erase cancellation, and the v41 scenes in-game.
 
 [fork]: https://github.com/ClickingMaster/pokeheartgold-single-screen/tree/6984a3d67592157195940049be2e4bbbf933f9ff
 [egg]: https://github.com/ClickingMaster/pokeheartgold-single-screen/blob/6984a3d67592157195940049be2e4bbbf933f9ff/src/application/hatch_egg_app.c#L263-L289

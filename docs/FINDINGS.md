@@ -1548,13 +1548,16 @@ Storing one strip per *label* rather than one image per *cell* is what allows th
 `selectionToAction[]` lookup: the tilemap points any cell at any strip, so the assignment
 is free.
 
-### The trainer-card row cannot show your name
+### The trainer-card row uses the live name
 
-`msg_0196` entry 3 is the trainer card, and it decodes to a bare `{STRVAR_1 3, 0, 0}` — the
-game calls `BufferPlayersName` and expands it at runtime (`asm/overlay_27.s:3455`). Patch-time
-rasterisation has no save file to read, so that row uses `msg_0282` entry 5 instead:
-**DRESSEUR** in French, **TRAINER** in English. Still the ROM's own words, still
-language-neutral.
+From payload v42, the hook reads the active Trainer slot's icon window
+from the touch menu. It checks the 9×2 tile window and pixel buffer, crops
+equal margins to fit the X menu cell and maps the text and shadow to the
+panel palette. It uploads the strip only after checking every pixel. If the
+window is still loading after returning from an app, the hook retries.
+
+`msg_0196` entry 3 holds a placeholder. The patcher still renders `msg_0282`
+entry 5 as a fallback for missing windows or names that would be clipped.
 
 The other eight come from `msg_0196` via `ov27_0225CF94`: 0 POKéDEX, 1 POKéMON, 2 BAG,
 4 SAVE, 5 OPTIONS, 6 EXIT (the enum calls it `RUNNING_SHOES`), 8 RETIRE, 14 POKéGEAR.

@@ -199,6 +199,20 @@ def patch(rom_bytes: bytes, log=print, auto_battle=True,
             else:
                 log(f"  {name}: unverified overlay, keeping retail behaviour")
 
+        for oid, (name, calls) in inject.SCENE_CALLS.items():
+            if oid in ov_data and inject.scene_calls(
+                    ov_data[oid], overlays[oid].ramAddress, meta["symbols"], calls):
+                edited_overlays.add(oid)
+                log(f"  {name}: " + ("call and reply routing" if oid == 101 else "Select swaps views"))
+            else:
+                log(f"  {name}: unverified overlay, keeping retail behaviour")
+
+        if 103 in ov_data and inject.mailbox(ov_data[103], overlays[103].ramAddress, meta["symbols"]):
+            edited_overlays.add(103)
+            log("  Mailbox  : follow the open letter")
+        else:
+            log("  Mailbox  : unverified dispatcher, keeping retail behaviour")
+
         # The top-screen command labels, rasterised from this ROM's own message
         # archive and font so the build speaks whatever language the dump does.
         # If anything about that data is not what we expect we ship without

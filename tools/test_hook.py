@@ -986,6 +986,33 @@ def lit(cells):
     return [i for i, (_k, hi) in enumerate(cells) if hi]
 
 
+def test_trainer_name_after_return():
+    # First frame back from the card can precede the live touch menu.
+    h = Hook()
+    info = put_startmenu(h)
+    fs, _, _ = field(h)
+    _, tsm = touch_menu(h, fs)
+    assert h.call("OneScreen_StartMenu") == 1
+    addr = labels.SM_CHAR_BASE + (labels.SM_BASE_TILE + 3 * info["strip_tiles"]) * 32
+    size = info["strip_tiles"] * 32
+    original = h.read(addr, size)
+    win = tsm + 0x3F0 + 4 * 16
+    source = h.alloc(576)
+    h.write(win + 4, struct.pack("<6BHI", 5, 0, 0, 9, 2, 4, 0x13E, source))
+    for invalid in (0, 0xEEEE, 0x3333):
+        h.w16(source, invalid)
+        assert h.call("OneScreen_StartMenu") == 1
+        assert h.read(addr, size) == original
+    h.w16(source, 0)
+    # Leftmost four pixels that fit and the bottom-right four, in tile order.
+    margin = 9 - info["strip_tiles"] // 2
+    offset = (margin // 2) * 32 + (margin % 2) * 2
+    h.w16(source + offset, 0xE20E)
+    h.w16(source + 574 - offset, 0x02EE)
+    assert h.call("OneScreen_StartMenu") == 1
+    assert h.read(addr, size) == b"\xf1\x12" + b"\xff" * (size - 4) + b"\x11\xf2"
+
+
 def test_startmenu_plans():
     plans = labels._startmenu(fake_font(), startmenu_archive(), 0)[2]
     strips = [k for k, _c in labels._startmenu_labels(startmenu_archive())] + ["chat", "log"]

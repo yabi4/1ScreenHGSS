@@ -93,17 +93,106 @@ def credits(h, base):
         assert h.r16(power) == (0x8203 if 1 <= i < 4 else 0x203)
 
 
+POWER = 0x04000304
+
+
+def mailbox(h, base):
+    # Run the real dispatcher, replacing handlers with their observed returns.
+    dispatch = base + 0x994
+    table = h.r32(dispatch + 0x3C)
+    app, state = h.alloc(16), h.alloc(4)
+    h.w16(POWER, 0x8203)
+    for old, new, power in ((14, 17, 0x8203), (14, 9, 0x8203), (14, 15, 0x203),
+                            (15, 15, 0x203), (15, 4, 0x203), (4, 16, 0x203),
+                            (16, 9, 0x8203), (9, 25, 0x8203)):
+        h.w32(state, old)
+        handler = h.alloc(4)
+        h.w32(table + old * 4, handler + 1)
+        h.write(handler, struct.pack("<HH", 0x2000 + new, 0x4770))
+        assert h.call(dispatch, app, state) == (new != 25)
+        assert h.r32(state) == new and h.r16(POWER) == power
+
+
+def call_target(h, addr):
+    hi, lo = h.r16(addr), h.r16(addr + 2)
+    assert hi >> 11 == 30 and lo >> 11 == 31
+    offset = (hi & 2047) << 12 | (lo & 2047) << 1
+    return addr + 4 + (offset ^ 0x400000) - 0x400000
+
+
+def phone(h, base):
+    sprites = []
+    h.stub(0x02024830, lambda _, obj, show, *_args: sprites.append((obj, show)))
+    # Dim for speech, show replies, resume speech, return to contacts.
+    for offset, visible in ((0x8D30, 1), (0xABF0, 0), (0xAC2E, 1), (0x8D30, 0)):
+        h.call(call_target(h, base + offset), 123, visible)
+        assert sprites[-1] == (123, visible)
+        assert h.r16(POWER) == (0 if visible else 0x8000)
+
+
+def detail(h, base, offset, active=None):
+    keys = h.r32(h.var("OneScreen_Config"))
+    state = h.alloc(4)
+    h.stub(0x02007290, lambda _, manager, *_args: manager + 1)
+    hook = call_target(h, base + offset)
+    h.w16(POWER, 0x8203)
+    h.w32(keys + 0x10, 4)
+    if active is not None:
+        h.call(hook, 10, state)
+        assert h.r16(POWER) == 0x8203
+        h.w32(state, active)
+    for key, power in ((4, 0x203), (0, 0x203), (1, 0x203), (4, 0x8203)):
+        h.w32(keys + 0x10, key)
+        assert h.call(hook, 10, state) == 11
+        assert h.r16(POWER) == power
+
+
+def pal_pad(h, base):
+    keys = h.r32(h.var("OneScreen_Config"))
+    hook = call_target(h, base + 0xDA)
+    state, work = h.alloc(4), h.alloc(4)
+    h.stub(0x02007290, lambda *_: work)
+    h.w16(POWER, 0x8203)
+    h.w32(keys + 0x10, 4)
+    for screen, transition, power in ((1, 0, 0x8203), (4, 0, 0x203), (1, 1, 0x8203)):
+        h.w32(work, screen)
+        h.w32(state, transition)
+        assert h.call(hook, 10, state) == work
+        assert h.r16(POWER) == power
+
+
+def radar(h, base):
+    keys = h.r32(h.var("OneScreen_Config"))
+    hook = call_target(h, base + 0x758)
+    h.stub(0x02050590, lambda _, busy, *_args: busy)
+    h.stub(0x0203E13C, lambda *_: 1)
+    h.stub(0x02007234, lambda _, task, *_args: task)
+    h.w16(POWER, 0x8203)
+    h.w32(keys + 0x10, 4)
+    assert h.call(hook, 1) == 1 and h.r16(POWER) == 0x8203
+    assert h.call(hook, 0) == 0 and h.r16(POWER) == 0x203
+    h.w32(keys + 0x10, 0x20)
+    assert h.call(hook, 0) == 0 and h.r16(POWER) == 0x8203
+    h.w16(POWER, 0x203)
+    assert h.call(call_target(h, base + 0xF6), 77) == 77
+    assert h.r16(POWER) == 0x8203
+
+
 def check(path):
     rom = ndspy.rom.NintendoDSRom.fromFile(path)
-    overlays = rom.loadArm9Overlays([95, 78, 76])
-    for oid, test in ((95, egg), (78, certificates), (76, credits)):
+    cases = [(95, egg), (78, certificates), (76, credits), (103, mailbox),
+             (101, phone), (28, radar), (51, detail, 0x2D6, 1),
+             (122, detail, 0x2A62), (43, pal_pad),
+             (58, detail, 0x68, 2), (110, detail, 0x78)]
+    overlays = rom.loadArm9Overlays([case[0] for case in cases])
+    for oid, test, *args in cases:
         h = Hook()
         start = rom.arm9.index(struct.pack("<4sI", b"1SGS", h.meta["payload_version"]))
         h.write(h.load, rom.arm9[start:start + h.meta["size"]])
         ov = overlays[oid]
         h.write(ov.ramAddress, ov.data)
-        test(h, ov.ramAddress)
-        print(test.__name__, "passed")
+        test(h, ov.ramAddress, *args)
+        print(oid, test.__name__, "passed")
 
 
 if __name__ == "__main__":

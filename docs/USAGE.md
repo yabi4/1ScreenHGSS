@@ -176,6 +176,8 @@ the screen back to the world by itself.
 | Field binary questions | the world, with `Yes / No` or `Oui / Non` beside the question |
 | Field lists | the world: shops and the PC drawn on it, other NPC lists in the game's own top-screen window |
 | Pokégear, main menu, trainer card, options | their UI |
+| PC mailbox | the list, then the letter while reading, then the list again |
+| Pokégear phone | speech during calls, reply choices when available, contacts after hangup |
 | Name entry | the keyboard |
 | New game — Oak's speech | his text, with his questions answered beside it (below) |
 | Egg hatching | nickname choices beside the question. Use Up/Down, A to confirm or B for No |
@@ -184,6 +186,21 @@ the screen back to the world by itself.
 | Flying | the flight animation, from the moment you confirm the destination |
 | Dig, Escape Rope, Teleport | the world, not the menu you set off from |
 | Evolution, and any move it teaches | the Pokémon, the narration and compact `Yes / No` choices |
+
+**Select** (Right Shift in the standalone player) swaps the following views.
+Press it again to return. L + R still works.
+
+| Where | Second view |
+|---|---|
+| Trainer card | badge case. Left and Right still turn the card |
+| Voltorb Flip | level and coin totals |
+| Pal Pad, while viewing a friend | trainer details. Closing returns to the roster |
+| Apricorn Box | descriptions |
+| Ruins of Alph puzzle | reference picture |
+| Dowsing Machine | radar. Walking or pressing A, X, Y or Start brings the field back |
+
+The shortcut changes the view only. Moving puzzle tiles, scanning with the
+radar and signing the Trainer card still require touch.
 
 **In battle**, the scene stays up while you choose. The commands are drawn onto it:
 
@@ -242,7 +259,7 @@ up and down wrap **within a column**, and left and right jump between them. A si
 would have looked like the D-pad was broken, since DOWN only ever reaches four entries.
 
 Entries you have not earned yet leave their slot **empty**, exactly as they do on the touch
-screen — early in the game `SAC` sits alone in the left column with `DRESSEUR`, `SAUVER` and
+screen — early in the game `SAC` sits alone in the left column with your name, `SAUVER` and
 `OPTIONS` down the right, and `POKéDEX`, `POKéMON` and `POKéMATOS` appear in their own
 places as you unlock them. The list never shuffles.
 
@@ -251,9 +268,9 @@ places as you unlock them. The list never shuffles.
 it. The ball counts and the contest Pokémon that the touch screen shows beside it are not
 drawn; they are not choices.
 
-One difference from the touch screen: the trainer-card row reads `DRESSEUR` rather than
-your name. The game fills that in at runtime from a placeholder, and the labels here are
-rasterised when you patch, long before there is a save file to read it from.
+The Trainer card row uses your name from the game's live menu. If the name
+does not fit or the menu is still loading, it shows the localized Trainer
+label (such as `DRESSEUR`) instead.
 
 **Shops and the PC** draw their menus in the top-right corner instead of taking the screen:
 

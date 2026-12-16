@@ -356,3 +356,75 @@ def egg_menu(data, base, symbols):
     data[move:move + 4] = thumb_bl(base + move, symbols["OneScreen_EggCursor"])
     data[close:close + 4] = thumb_bl(base + close, symbols["OneScreen_EggHide"])
     return True
+
+
+# Each redirect must match exactly once, including the original ARM9 BL.
+# Group the phone and radar calls so a partial match cannot strand the view.
+# (prefix, original function, suffix, resident replacement)
+SCENE_CALLS = {
+    101: ("Pokégear phone", (
+        ("38b5 84b0 051c bc30 0068 0c1c", 0x02024830, "281c 4830 0021", "Phone"),
+        ("6861 286c 0021", 0x02024830, "281c 0121 00f0 28f8 38bd", "Phone"),
+        ("206c 0121", 0x02024830, "201c 0021 00f0 09f8 10bd", "Phone"),
+    )),
+    51: ("Trainer card", (
+        ("30b5 83b0 0d1c", 0x02007290, "2968 041c 0529 79d8 4918", "Card"),
+    )),
+    122: ("Voltorb Flip", (
+        ("08b5", 0x02007290, "8f21 8900 4058 00f0 20f8 0028 01d0", "Detail"),
+    )),
+    43: ("Pal Pad", (
+        ("78b5 81b0 0d1c", 0x02007290, "041c 2868 0028 02d0 0128 5cd0 65e0 2068 0528", "PalPad"),
+    )),
+    58: ("Apricorn Box", (
+        ("10b5 0c1c", 0x02007290, "2168 0729 31d8 4918 7944 c988", "Apricorn"),
+    )),
+    110: ("Alph puzzle", (
+        ("38b5 0c1c", 0x02007290, "2168 051c 0829 30d8 4918 7944", "Detail"),
+    )),
+    28: ("Dowsing Machine", (
+        ("cf20 0121 8000 2150 a069", 0x02050590, "0128 0bd0 2648", "Dowsing"),
+        ("2069 00f0 66f8 281c", 0x02007234, "0820", "RadarExit"),
+    )),
+}
+
+
+def scene_calls(data, base, symbols, calls):
+    edits = []
+    for before, target, after, hook in calls:
+        prefix = bytes.fromhex(before)
+        # Short prologues repeat. Locate by the complete call and its context.
+        suffix = bytes.fromhex(after)
+        matches = []
+        pos = data.find(prefix)
+        while pos >= 0:
+            site = pos + len(prefix)
+            if site % 2 == 0 and data.startswith(thumb_bl(base + site, target) + suffix, site):
+                matches.append(site)
+            pos = data.find(prefix, pos + 1)
+        if len(matches) != 1:
+            return False
+        site = matches[0]
+        edits.append((site, thumb_bl(base + site, symbols["OneScreen_" + hook])))
+    for site, replacement in edits:
+        data[site:site + 4] = replacement
+    return True
+
+
+def mailbox(data, base, symbols):
+    # Require the dispatcher, Read -> 15 and the start of Close (16).
+    dispatch = bytes.fromhex("38b5 0c1c 2168 051c 8a00 0c49 8958 8847 2060 1928 01d1 0020 38bd")
+    pos = _unique_thumb(data, dispatch)
+    if pos is None or pos + 0x62C > len(data):
+        return False
+    table = struct.unpack_from("<I", data, pos + 0x3C)[0] - base
+    if not 0 <= table <= len(data) - 25 * 4:
+        return False
+    states = struct.unpack_from("<3I", data, table + 14 * 4)
+    if states != tuple(base + pos + offset for offset in (0x511, 0x5FD, 0x625)):
+        return False
+    if not data.startswith(bytes.fromhex("201c 00f0 b5f9 0f20 10bd"), pos + 0x56C):
+        return False
+    site = pos + 16
+    data[site:site + 4] = thumb_bl(base + site, symbols["OneScreen_MailState"])
+    return True
