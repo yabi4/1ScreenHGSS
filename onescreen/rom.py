@@ -210,6 +210,10 @@ def patch(rom_bytes: bytes, log=print, auto_battle=True,
             payload = inject.fill_labels(payload,
                                          meta["symbols"]["OneScreen_Labels"],
                                          meta["load_addr"], blob)
+            if inject.patch_field_focus(arm9, meta["symbols"]["OneScreen_FieldFocus"]):
+                log("  Dialogue : lower-screen indicator hidden for field prompts")
+            else:
+                log("  Dialogue : unverified text printer, keeping native indicator")
             if grid is not None:
                 ov_data[12] = grid
                 grid_enabled = True

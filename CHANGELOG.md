@@ -2,6 +2,8 @@
 
 ## `v0.5-beta`
 
+- Field Yes/No questions no longer flash the lower-screen icon while the
+  game prepares the choices. The text and input timing stay the same (payload v39).
 - Battle commands use a 2×2 grid in both outputs. The cursor responds to
   the first fresh press and stops at row and column edges (payload v38).
 - The patcher keeps the original controls and layout together if it cannot

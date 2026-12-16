@@ -843,6 +843,47 @@ def field(h: Hook, task_func=START_MENU_TASK, state=3, inhibit=0x180):
     return fs, tm, sm
 
 
+def test_field_focus_only_skips_lower_screen_in_dialogue():
+    h = Hook()
+    printer, window = h.alloc(0x34), h.alloc(16)
+    h.w32(printer + 4, window)
+    draws = []
+    h.stub(0x020204FC, lambda _, *args: draws.append(args))
+    for layer, tile, variant in (
+            (3, labels.FIELD_BASE_TILE, 0),
+            (3, labels.FIELD_BASE_TILE, 1),
+            (3, labels.FIELD_BASE_TILE, 2),
+            (3, labels.FIELD_BASE_TILE, 3),
+            (3, labels.FIELD_BASE_TILE + 1, 0),
+            (3, labels.FIELD_BASE_TILE | 0x8000, 0),
+            (1, labels.FIELD_BASE_TILE, 0)):
+        h.w8(window + 4, layer)
+        h.w16(window + 10, tile)
+        draws.clear()
+        args = (printer, 48, 16, variant)
+        h.call("OneScreen_FieldFocus", *args)
+        skip = (layer, tile, variant) == (3, labels.FIELD_BASE_TILE, 0)
+        assert draws == ([] if skip else [args])
+
+
+def test_field_focus_patch_requires_native_call_and_context():
+    from onescreen import inject
+    arm9 = bytearray(0x2500)
+    arm9[0x2478:0x2490] = bytes.fromhex(
+        "0004 030c a189 e289 201c 1ef0 3bf8 201c 2930 0078 0006 c00f")
+    hook = Hook().var("OneScreen_FieldFocus")
+    for off in (0x2478, 0x2482, 0x2484, 0x248E):
+        changed = arm9.copy()
+        changed[off] ^= 1
+        before = bytes(changed)
+        assert not inject.patch_field_focus(changed, hook)
+        assert changed == before
+    expected = arm9.copy()
+    expected[0x2482:0x2486] = inject.thumb_bl(0x02002482, hook)
+    assert inject.patch_field_focus(arm9, hook)
+    assert arm9 == expected
+
+
 def test_field_walk_validates_every_link():
     h = Hook()
     fs, tm, sm = field(h)

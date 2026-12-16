@@ -163,6 +163,21 @@ def set_uncompressed(arm9: bytearray) -> None:
     struct.pack_into("<I", arm9, COMPRESSED_STATIC_END, 0)
 
 
+def patch_field_focus(arm9: bytearray, hook: int) -> bool:
+    """Redirect only the indicator call in RenderText's 0x0200 case."""
+    site = 0x02002482
+    off = site - ARM9_RAM
+    # Check the variant and coordinate loads, native target and post-call
+    # text-speed test. Leave unfamiliar text printers alone.
+    before = bytes.fromhex("0004 030c a189 e289 201c")
+    after = bytes.fromhex("201c 2930 0078 0006 c00f")
+    expected = before + thumb_bl(site, 0x020204FC) + after
+    if arm9[off - len(before):off + 4 + len(after)] != expected:
+        return False
+    arm9[off:off + 4] = thumb_bl(site, hook)
+    return True
+
+
 def patch_main_loop(arm9: bytearray, frame_addr: int) -> None:
     expected = thumb_bl(MAIN_LOOP_SITE, ORIG_LOOP_FN)
     actual = bytes(arm9[MAIN_LOOP_OFF:MAIN_LOOP_OFF + 4])

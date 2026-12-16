@@ -908,7 +908,7 @@ EVOLUTION_TASK_ORIG     = 0x02075D09 @ sub_02075D08, Thumb
     .global OneScreen_Signature
 OneScreen_Signature:
     .ascii  "1SGS"
-    .word   0x00000026          @ payload version
+    .word   0x00000027          @ payload version
 
 @ Filled in by the patcher from the ROM being patched. Defaults are French, so
 @ an unconfigured payload still works there. Keep the field order in step with
@@ -5288,6 +5288,33 @@ OneScreen_MainRamRange:
     bx      lr
 40: movs    r0, #0
     bx      lr
+    .align  2
+    .pool
+
+@ RenderText handles {YESNO 0} before the field choice controller is live.
+@ Skip just the indicator draw into the 4bpp MAIN_3 dialogue window that
+@ receives our Yes/No labels. The caller still uploads the window and advances
+@ past the control. Forward other windows and indicator variants unchanged.
+@ r0 = TextPrinter, r1/r2 = x/y, r3 = indicator variant (zero = lower LCD).
+    .global OneScreen_FieldFocus
+    .thumb_func
+OneScreen_FieldFocus:
+    push    {r4, lr}
+    cmp     r3, #0
+    bne     1f
+    ldr     r4, [r0, #4]            @ TextPrinterTemplate.window
+    ldrb    r4, [r4, #4]            @ Window.bgId
+    cmp     r4, #3
+    bne     1f
+    ldr     r4, [r0, #4]
+    ldrh    r4, [r4, #10]           @ baseTile and colour mode
+    ldr     r3, =0x237              @ labels.FIELD_BASE_TILE
+    cmp     r4, r3
+    beq     2f
+    movs    r3, #0                  @ restore the original variant
+1:  ldr     r4, =0x020204FD         @ verified RenderScreenFocusIndicatorTile
+    blx     r4
+2:  pop     {r4, pc}
     .align  2
     .pool
 
