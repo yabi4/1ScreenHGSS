@@ -660,7 +660,26 @@ def _text_width(font: Font, codes) -> int:
     return sum(font.width(c) for c in codes)
 
 
+class GridTooWide(LabelError):
+    """The language needs the retail command layout."""
+
+
 def _layout(font: Font, labels):
+    """Fit two aligned columns into the existing 112 x 32 message area."""
+    widths = [_text_width(font, word) for word in labels]
+    left, right = max(widths[::2]), max(widths[1::2])
+    if left + right > CELL_W:
+        raise GridTooWide(f"command columns need {left + right}px, have {CELL_W}px")
+    divider = min(max(CELL_W // 2, left), CELL_W - right)
+    placed = []
+    for i, (word, width) in enumerate(zip(labels, widths)):
+        x, w = (divider, CELL_W - divider) if i & 1 else (0, divider)
+        y = (i // 2) * ROW_H
+        placed.append((x + (w - width) // 2, y, word, (x, y, w, ROW_H)))
+    return placed
+
+
+def _layout_retail(font: Font, labels):
     """Place the four labels and return [(x, y, codes, rect), ...].
 
     The arrangement follows the game's own cursor grid rather than a free choice
@@ -1302,7 +1321,7 @@ def _listmenu(font: Font, archive, off: int, region: str = ""):
 # Entry point
 # ---------------------------------------------------------------------------
 
-def build(rom, log=print, theme=themes.DEFAULT_THEME, overlays=None) -> bytes:
+def build(rom, log=print, theme=themes.DEFAULT_THEME, overlays=None, grid=False) -> bytes:
     """Return the label blob for this ROM.
 
     `rom` is an ndspy NintendoDSRom. Raises LabelError if anything about the
@@ -1349,8 +1368,9 @@ def build(rom, log=print, theme=themes.DEFAULT_THEME, overlays=None) -> bytes:
     # lets the field yes/no geometry alias the battle yes/no images without
     # copying them into the blob a second time. Every set is banded: one plain
     # image and a rectangle per choice.
+    commands = _layout if grid else _layout_retail
     sets = [
-        (_layout(font, labels), 4, CELL_W, GRID_COLS, True),
+        (commands(font, labels), 4, CELL_W, GRID_COLS, True),
         (_layout_yesno(font, choices), 2, YN_CELL_W, YN_COLS, True),
         # Oak's two prompts used to invert - white ink, no shadow - because the
         # band was whatever saturated colour his intro happened to be using, and
@@ -1385,9 +1405,9 @@ def build(rom, log=print, theme=themes.DEFAULT_THEME, overlays=None) -> bytes:
         return out
 
     extra_layouts = {
-        "cancel": lambda: _layout(font, words(CANCEL_MSGS)),
-        "safari": lambda: _layout(font, words(SAFARI_MSGS)),
-        "bug": lambda: _layout(font, words(BUG_MSGS)),
+        "cancel": lambda: commands(font, words(CANCEL_MSGS)),
+        "safari": lambda: commands(font, words(SAFARI_MSGS)),
+        "bug": lambda: commands(font, words(BUG_MSGS)),
         "park": lambda: _layout_sparse(font, *words(PARK_MSGS)),
         "rival": lambda: _layout_sparse(font, *words(RIVAL_MSGS)),
     }
@@ -1396,6 +1416,8 @@ def build(rom, log=print, theme=themes.DEFAULT_THEME, overlays=None) -> bytes:
         try:
             placed = extra_layouts[name]()
             _banded_set(font, placed, CELL_W, GRID_COLS)
+        except GridTooWide:
+            raise
         except (LabelError, IndexError, KeyError) as exc:
             extra_missing.append(f"{name} ({exc})")
             geometries.append((None, battle_rows))

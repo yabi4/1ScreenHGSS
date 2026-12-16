@@ -187,21 +187,31 @@ the screen back to the world by itself.
 | what is happening | on top |
 |---|---|
 | a turn is resolving | the battle scene |
-| `Que doit faire …?` appears | the scene, with `ATTAQUE / SAC / FUITE / POKéMON` on it |
+| `Que doit faire …?` appears | the scene, with `ATTAQUE / SAC / POKéMON / FUITE` on it |
 | you move the **D-pad** | the scene; the highlight moves with you |
 | a yes/no question is asked | the scene, with a small `Oui / Non` box |
 | you pick `ATTAQUE` | the move list |
 | you pick `SAC` or `POKéMON` | the bag or the party |
 | you confirm a move | the scene, immediately |
 
-The commands sit in the right-hand end of the message window, which is otherwise empty —
-`ATTAQUE` across the top, then `SAC`, `FUITE` and `POKéMON` along the bottom. That is the
-arrangement the game's own cursor moves through, so the highlight tracks the D-pad
-exactly; it starts on `ATTAQUE` because the game's cursor does.
+In **v0.5 beta**, the first press works as soon as the game accepts commands.
+Press **A** to choose the highlighted command. From **Fight**, press **Right**
+for Bag or **Down** for Pokémon. Either path takes two presses to reach Run.
+The cursor stops at the edges and remembers each battler's choice.
 
-There is no timing anywhere in this. Nothing steps aside after a delay, and no press
-moves the screen out from under you — the screen changes when, and only when, you have
-picked something the game draws on the touch screen.
+```
+FIGHT     BAG
+POKéMON   RUN
+```
+
+The second battler in a double battle gets Cancel in place of Run. The Safari
+Zone and Bug Contest use the same grid with their own commands. Pal Park and
+the first rival battle keep their smaller menus.
+
+If the patcher cannot verify the game's input routines or fit the translated
+labels, the patch log reports `keeping retail layout`. Fight then spans the
+top row, with Bag, Run and Pokémon below. The first press may activate the
+cursor on these builds.
 
 **Binary questions in the overworld** stay on the world too. When Nurse Joy asks whether
 to heal your Pokémon, `Oui / Non` or `Yes / No` appears at the right-hand end of her

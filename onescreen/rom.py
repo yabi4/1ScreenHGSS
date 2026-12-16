@@ -120,6 +120,7 @@ def patch(rom_bytes: bytes, log=print, auto_battle=True,
     inject.set_uncompressed(arm9)
 
     payload, meta = load_payload()
+    grid_enabled = False
     if auto_battle:
         values, delta = regions.resolve(arm9, overlays)
 
@@ -196,10 +197,25 @@ def patch(rom_bytes: bytes, log=print, auto_battle=True,
         # them: the hook checks the blob's magic and simply draws nothing, which
         # costs the labels but leaves every other behaviour intact.
         try:
-            blob = labels.build(rom, log=log, theme=theme, overlays=overlays)
+            grid = None
+            if values["battle_exec_orig"]:
+                grid = inject.battle_grid(ov_data[12], overlays[12].ramAddress,
+                                          values["app_callback"], meta["symbols"])
+            try:
+                blob = labels.build(rom, log=log, theme=theme, overlays=overlays,
+                                    grid=grid is not None)
+            except labels.GridTooWide:
+                grid = None
+                blob = labels.build(rom, log=log, theme=theme, overlays=overlays)
             payload = inject.fill_labels(payload,
                                          meta["symbols"]["OneScreen_Labels"],
                                          meta["load_addr"], blob)
+            if grid is not None:
+                ov_data[12] = grid
+                grid_enabled = True
+                log("  Commands : 2x2 grid with immediate controller input")
+            else:
+                log("  Commands : unverified code or wide labels, keeping retail layout")
         except labels.LabelError as exc:
             log(f"  Labels   : NOT BUILT - {exc}")
             log("             the battle menu will not be drawn on the top screen")
@@ -232,10 +248,10 @@ def patch(rom_bytes: bytes, log=print, auto_battle=True,
     touched = []
     for ovid, ov in sorted(overlays.items()):
         picks = by_module.get(f"ov{ovid:03d}")
-        if not picks:
+        if not picks and not (grid_enabled and ovid == 12):
             continue
         buf = ov_data[ovid]
-        sites.apply(buf, picks)
+        sites.apply(buf, picks or [])
         ov.data = bytes(buf)
         ov.compressed = False
         rom.files[ov.fileID] = ov.save(compress=False)

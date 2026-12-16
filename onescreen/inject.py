@@ -221,3 +221,60 @@ def add_autoload_block(arm9: bytearray, payload: bytes,
     struct.pack_into("<I", out, AUTOLOAD_LIST, new_list_addr)
     struct.pack_into("<I", out, AUTOLOAD_LIST_END, new_list_addr + len(old_list) + 12)
     return out
+
+
+def battle_grid(data, base, system, symbols):
+    """Return a patched overlay 12 copy, or None for the retail layout.
+
+    Offsets are relative to BattleInput_CheckCursorInput. Verify the register
+    contracts, template link, input source and branch destinations together.
+    French SoulSilver has this function at 0x02269A44. The overlay can move.
+    """
+    start = bytes.fromhex("70b5184e051c321c513aaa5616493023141c5c430c19226a")
+    pos = data.find(start)
+    if pos < 0 or pos % 4 or data.count(start) != 1 or pos + 0x258 > len(data):
+        return None
+    code = memoryview(data)[pos:]
+    checks = {
+        0x018: "002a02d1313b181c70bda95d002919d1",  # null / enabled tests
+        0x044: "01216e20a955002200012a54226a281c90470020c04370bd0021904770bd",
+        0x078: "f8b584b002916e49061c0a1c513ab3567418",  # r4 = cursor
+        0x0FC: "52483056052801d0062807d101214d4b",  # rival keeps 1x1
+        0x114: "051c34e00120215648000a180220474920568918405c0390032804d14648816c",
+        0x162: "3b48",      # load selection sound
+        0x168: "20250ae0",  # set LEFT and branch to dispatch
+        0x182: "202d0bd810d2022d05d8012d4ed32ad0022d33d0",
+    }
+    for offset, signature in checks.items():
+        expected = bytes.fromhex(signature)
+        if code[offset:offset + len(expected)] != expected:
+            return None
+    cursor, templates, keys = struct.unpack_from("<3I", code, 0x64)
+    if (cursor, keys) != (0x6DC, system):
+        return None
+    cur, menus, coords, sprite, menu_id, pad = struct.unpack_from("<6I", code, 0x238)
+    if (cur, menus, sprite, menu_id, pad) != (cursor, templates, 0x6D8, 0x68B, system):
+        return None
+    if coords < base or data[coords - base:coords - base + 6] != bytes([0, 0, 0, 1, 3, 2]):
+        return None
+    addr = base + pos
+    for menu in range(1, 21):
+        slot = templates - base + menu * 0x30 + 0x20
+        if not 0 <= slot <= len(data) - 4:
+            return None
+        callback = struct.unpack_from("<I", data, slot)[0]
+        if (callback == addr + 0x79) != (menu <= 8 or menu in (19, 20)):
+            return None
+    if code[0x164:0x168] != thumb_bl(addr + 0x164, 0x0200604C):
+        return None
+
+    out = bytearray(data)
+    out[pos + 0x22:pos + 0x26] = thumb_bl(addr + 0x22, symbols["OneScreen_BattleActivate"])
+    # Replace the 3x2 path. Preserve the rival branch and reuse the game's
+    # sound call and key dispatch. r5 must retain the actual direction.
+    block = (struct.pack("<3H", 0x1C20, 0x494C, 0x6C89)  # r0=r4, r1=gSystem.newKeys
+             + thumb_bl(addr + 0x11E, symbols["OneScreen_BattleGrid"])
+             + struct.pack("<4H", 0x1C05, 0x2D02, 0xD92C, 0xE01B))  # 0/A/B -> dispatch, else sound
+    out[pos + 0x118:pos + 0x118 + len(block)] = block
+    struct.pack_into("<H", out, pos + 0x168, 0x46C0)  # nop instead of movs r5, #LEFT
+    return out

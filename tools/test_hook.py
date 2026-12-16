@@ -269,6 +269,27 @@ def test_battle_menu_id_and_cursor():
     assert h.call("OneScreen_BattleYesNo") == yn_set | 0
 
 
+def test_battle_grid_input():
+    h = Hook()
+    cursor = h.alloc(4)
+    coords = [(1, 0), (0, 1), (2, 1), (1, 1)]
+    for start, (x, y) in enumerate(coords):
+        for key, dx, dy in ((32, -1, 0), (16, 1, 0), (64, 0, -1), (128, 0, 1)):
+            h.write(cursor, bytes([1, y, x]))
+            col, row = start % 2 + dx, start // 2 + dy
+            moved = col in (0, 1) and row in (0, 1)
+            dest = row * 2 + col if moved else start
+            assert h.call("OneScreen_BattleGrid", cursor, key) == (key if moved else 0)
+            nx, ny = coords[dest]
+            assert h.read(cursor, 3) == bytes([1, ny, nx])
+    for key in (0, 1, 2):
+        assert h.call("OneScreen_BattleGrid", cursor, key) == key
+    for x in range(3):
+        h.write(cursor, bytes([1, 0, x]))
+        assert h.call("OneScreen_BattleGrid", cursor, 128) == 128
+        assert h.read(cursor, 3) == bytes([1, 1, 2])
+
+
 def test_battle_no_move_list_flash_after_damage():
     h = Hook()
     put_command_sets(h)
@@ -382,6 +403,22 @@ def command_layout(font, geo):
     if geo in (8, 9):
         return labels._layout_sparse(font, *words)
     return labels._layout(font, words)
+
+
+def test_command_columns():
+    font = inked_font()
+    for geo in (0, 5, 6, 7):
+        placed = command_layout(font, geo)
+        assert [item[3] for item in placed] == [
+            (0, 0, 56, 16), (56, 0, 56, 16), (0, 16, 56, 16), (56, 16, 56, 16)]
+    words = [a("A" * n) for n in (10, 5, 7, 8)]
+    assert labels._layout(font, words)[1][3] == (60, 0, 52, 16)
+    words[1] = a("B" * 10)
+    try:
+        labels._layout(font, words)
+    except labels.GridTooWide:
+        return
+    raise AssertionError("oversize command columns must trigger fallback")
 
 
 def geo_record_addr(base, geo):

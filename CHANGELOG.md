@@ -1,5 +1,14 @@
 # Changelog
 
+## `v0.5-beta`
+
+- Battle commands use a 2×2 grid in both outputs. The cursor responds to
+  the first fresh press and stops at row and column edges (payload v38).
+- The patcher keeps the original controls and layout together if it cannot
+  verify the battle routines or fit the translated labels.
+- Thanks to [ClickingMaster](https://github.com/ClickingMaster/pokeheartgold-single-screen)
+  for the example of automatic activation and mapping a grid to native coordinates.
+
 ## `V0.4`
 
 - **Standalone** builds a portable Windows executable, macOS app or Linux

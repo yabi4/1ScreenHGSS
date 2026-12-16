@@ -29,7 +29,7 @@ SWAP_BIT    = 0x8000            @ bit 15: 1 = engine A -> top LCD
 @     +0x00  GFIntrCB vBlankIntr    each app installs its own, so it identifies
 @                                   the running app - what we call app_callback
 @     +0x38  int heldKeysRaw        the pad, before button-mode remapping
-@     +0x48  int newKeys            (unused here; we derive edges ourselves)
+@     +0x48  int newKeys            (used by the battle command grid)
 @     +0x69  u8  screensFlipped     the game's OWN routing flag - see the note
 @                                   at the top of OneScreen_SetSwap
 DEF_PAD_HELD       = 0x021D1164 @ gSystem.heldKeysRaw
@@ -908,7 +908,7 @@ EVOLUTION_TASK_ORIG     = 0x02075D09 @ sub_02075D08, Thumb
     .global OneScreen_Signature
 OneScreen_Signature:
     .ascii  "1SGS"
-    .word   0x00000025          @ payload version
+    .word   0x00000026          @ payload version
 
 @ Filled in by the patcher from the ROM being patched. Defaults are French, so
 @ an unconfigured payload still works there. Keep the field order in step with
@@ -994,8 +994,8 @@ lr_timer:       .word 0         @ frames left before it is let through
 @ sCursorArrayMainMenu (src/battle/battle_input.c:281) flattened to
 @ [menuY*3 + menuX], mapping the game's 2x3 cursor grid onto our four label
 @ images. FIGHT spans the whole top row; the bottom row is BAG, RUN, POKEMON
-@ left to right - which is why the labels are drawn in that arrangement rather
-@ than a 2x2. Values are image indices: 0 FIGHT, 1 BAG, 2 POKEMON, 3 RUN.
+@ left to right. The 2x2 controller grid maps back to these coordinates.
+@ Values are image indices: 0 FIGHT, 1 BAG, 2 POKEMON, 3 RUN.
 cursor_cmd:
     .byte   0, 0, 0
     .byte   1, 3, 2
@@ -1536,6 +1536,90 @@ OneScreen_BattleYesNo:
 64: movs    r0, #0
 65: adds    r0, #(LABEL_GEO_YN << 4)
     pop     {r3, pc}
+    .align  2
+    .pool
+
+@ BattleInput_CheckCursorInput calls here in place of ldrb / cmp.
+@ r0 = BattleInput, r1 = templates, r2 = current funcCursor, r6 = cursor offset.
+@ Return NE to take the normal enabled path, which polls newKeys exactly once.
+@ Other cursor handlers keep the retail activation logic.
+    .global OneScreen_BattleActivate
+    .thumb_func
+OneScreen_BattleActivate:
+    push    {r0, r2, r3, lr}
+    ldrb    r3, [r0, r6]
+    cmp     r3, #0
+    bne     1f
+    ldr     r1, [r1, #0x50]        @ template 1 (+0x30), funcCursor (+0x20)
+    cmp     r1, r2
+    bne     1f
+    adds    r1, r0, r6
+    strb    r3, [r1, #4]           @ clear keyPressed
+    movs    r3, #1
+    strb    r3, [r1]               @ enabled
+    movs    r1, #1
+    blx     r2                     @ restore this battler's saved command
+    movs    r3, #1
+1:  cmp     r3, #0
+    pop     {r0, r2, r3, pc}
+
+@ r0 = BattleMenuCursor, r1 = gSystem.newKeys. Return the key for the
+@ original sound / cursor / confirmation code, or zero at a blocked edge.
+@ Command ID bits are row:column. Only the game-facing coordinates use 3x2.
+    .global OneScreen_BattleGrid
+    .thumb_func
+OneScreen_BattleGrid:
+    push    {r4, lr}
+    ldrb    r2, [r0, #1]
+    ldrb    r3, [r0, #2]
+    cmp     r2, #1
+    bhi     8f
+    cmp     r3, #2
+    bhi     8f
+    lsls    r4, r2, #1
+    adds    r2, r4, r2
+    adds    r2, r2, r3
+    ldr     r3, =cursor_cmd
+    ldrb    r2, [r3, r2]
+    movs    r3, #2                 @ vertical movement toggles the row
+    movs    r4, #0x40              @ up
+    tst     r1, r4
+    bne     4f
+    movs    r4, #0x80              @ down
+    tst     r1, r4
+    bne     5f
+    movs    r3, #1                 @ horizontal movement toggles the column
+    movs    r4, #0x20              @ left
+    tst     r1, r4
+    bne     4f
+    movs    r4, #0x10              @ right
+    tst     r1, r4
+    bne     5f
+    movs    r0, #KEY_A
+    tst     r1, r0
+    bne     9f
+    movs    r0, #KEY_B
+    ands    r0, r1
+    b       9f
+4:  tst     r2, r3
+    beq     8f
+    b       6f
+5:  tst     r2, r3
+    bne     8f
+6:  eors    r2, r3
+    ldr     r1, =battle_grid_x
+    ldrb    r1, [r1, r2]
+    strb    r1, [r0, #2]
+    cmp     r2, #0
+    beq     7f
+    movs    r2, #1
+7:  strb    r2, [r0, #1]
+    movs    r0, r4
+    b       9f
+8:  movs    r0, #0
+9:  pop     {r4, pc}
+battle_grid_x:
+    .byte   1, 0, 2, 1             @ FIGHT, BAG, POKEMON, RUN
     .align  2
     .pool
 

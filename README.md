@@ -1,6 +1,6 @@
 # 1ScreenHGSS
 
-Play **Pokémon HeartGold or SoulSilver** on a single screen. With **v0.4** you
+Play **Pokémon HeartGold or SoulSilver** on a single screen. With **v0.5 beta** you
 can turn your own cartridge dump into a portable desktop game or a patched
 `.nds` for your emulator.
 
@@ -88,9 +88,12 @@ FIGHT / BAG / POKéMON / RUN without the patcher knowing which is which.
 | Evolution | the Pokémon, its move-learning text, and compact **Yes / No** choices |
 | **Battles** | the scene, with the commands drawn on it - the Safari Zone's, the Bug Contest's and Pal Park's too; the screen only moves once you choose |
 
-Battles are the interesting part. The scene never leaves the top screen while you are
-choosing: **FIGHT / BAG / POKéMON / RUN are drawn onto it**, laid out the way the game's
-own cursor moves, and the highlight follows the D-pad. The Safari Zone, the Bug Contest,
+The **v0.5 beta** battle menu puts **Fight and Bag** above **Pokémon and Run**.
+The first press moves or confirms the highlight. From Fight, Right goes to Bag
+and Down goes to Pokémon. The [controls guide](docs/USAGE.md) describes the
+fallback for ROMs whose input code or labels do not match.
+
+The Safari Zone, the Bug Contest,
 Pal Park and the first rival battle get their own words (BALL / BAIT / MUD / RUN, BALL in
 place of BAG, FIGHT alone), and a double battle's second Pokémon gets CANCEL, as on the
 touch screen. The screen only changes once you
