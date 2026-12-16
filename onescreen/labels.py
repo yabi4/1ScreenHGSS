@@ -461,8 +461,9 @@ SM_PLANS_OFF = 528              # u8 strip[8] per touch layout; see _startmenu
 # FIGHT-only menus are the same objects with the other words hidden.
 EXTRA_GEO_OFF = SM_PLANS_OFF + 8 * len(TOUCH_LAYOUTS)
 EXTRA_GEOS = ("cancel", "safari", "bug", "park", "rival")
-GEO_COUNT = GEO_HEAD_COUNT + len(EXTRA_GEOS)
-BLOB_HEADER = EXTRA_GEO_OFF + GEO_RECORD * len(EXTRA_GEOS)
+EGG_GEO = GEO_HEAD_COUNT + len(EXTRA_GEOS)
+GEO_COUNT = EGG_GEO + 1
+BLOB_HEADER = EXTRA_GEO_OFF + GEO_RECORD * (GEO_COUNT - GEO_HEAD_COUNT)
 
 # A record whose image count has this bit is BANDED: it stores one plain image
 # and, after it, a 4-byte (x, y, w, h) rectangle per choice. A selected image
@@ -1424,6 +1425,9 @@ def build(rom, log=print, theme=themes.DEFAULT_THEME, overlays=None, grid=False)
             continue
         sets.append((placed, 4, CELL_W, GRID_COLS, True))
         geometries.append((len(sets) - 1, battle_rows))
+
+    # The two egg scenes use the same MAIN_1 window, palette 14.
+    geometries.append((1, _row_addrs(0x06004000, 59, YN_BASE_COL)))
 
     # Allocate offsets only for unique image sets. Geometry 4 deliberately gets
     # the same offset as geometry 1, while retaining its own destination rows.

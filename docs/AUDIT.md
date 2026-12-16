@@ -256,13 +256,12 @@ VBlank callback and need a more specific hook.
 
 ## v0.5 review of screens that change during use
 
-Compared payload v39 with [ClickingMaster's single-screen fork][fork]. These are
-candidates for fixes. A working list or animation can still hide the next input.
+Compared payload v39 with [ClickingMaster's single-screen fork][fork]. Payload v41 addresses three of these cases. A working list or animation can still hide the next input.
 The checks below used the French SoulSilver dump (IPGF). Addresses identify
 observations on that build only. Verify code and overlay identity before patching
 another build, since several overlays reuse the same RAM.
 
-### Priorities
+### Implemented in v41 and remaining checks
 
 1. **Egg nickname prompt, overlay 95.** Both [hatching scenes][egg] use a
    separate Yes/No menu. The question is on MAIN_1 at base tile 59, so the
@@ -272,8 +271,9 @@ another build, since several overlays reuse the same RAM.
    `0x021E72AA`. In CPU emulation the [input handler][egginput] at
    `0x021E7470` wrote 1 for Up and 2 for Down at menu offset `+0x19`.
    A confirmed the selection and B chose No. Touch, sprite and sound calls
-   were stubbed. Mirror the existing localized labels beside the question,
-   suppress its indicator only in this window, and keep the native input.
+   were stubbed. The cursor hook mirrors the localized labels beside
+   the question and clears them when the cursor hides. The indicator guard
+   checks the window's layer, position, dimensions, palette and tile.
    Test ordinary and Manaphy eggs, both answers, naming and return to the field.
 2. **PC mailbox, overlay 103.** The [list and letter][mailtext] use different
    engines. The retail dispatcher at `0x021ED2F4` calls a state table. Read
@@ -284,20 +284,22 @@ another build, since several overlays reuse the same RAM.
 3. **Certificates, overlay 78.** [Both copies scroll][cert]. Starting in state
    2 with a zero timer, the retail handler at `0x021E5A0C` reached state 4
    on call 110. Intercepting the scroll requests in CPU emulation showed
-   MAIN_0/1 at −192 and SUB_0/1 at 0. Try keeping the initial main-screen
-   position and advancing directly to input after the wait. The fork instead
+   MAIN_0/1 at −192 and SUB_0/1 at 0. The patch keeps the initial main-screen
+   position and advances directly to input after the wait. The fork instead
    starts at the final sub-screen position. Verify the Shiny Leaves sprites
    as well as the ordinary certificates.
 4. **Credits, overlay 76.** The retail callback at `0x021E68FC` toggled
    the routing flag on three successive simulated scene changes with the
    display helper stubbed. [ClickingMaster preserves the visible engine][credits]
-   across that call. Default to the names, respect a manual view of the
-   walking trainers and release routing on exit. Test the first completion
+   across that call. We skip only the display call in the scene callback.
+   The game still starts on the names and selects the main engine for
+   The End. L + R changes the view between those two points. Test the first completion
    and a replay, including the final screen.
 
-These are source and CPU checks. All four still need in-game verification.
-Prioritize small changes inside verified overlays. Payload v39 leaves 1,740
-bytes free in the resident ITCM region.
+Run `python tools/check_scenes.py patched.nds` on IPGF with Unicorn.
+The test runs the installed cursor, certificate state machine and credits
+callback. It checks the choice tiles, input results, scroll position and
+display register. In-game checks remain open. The PC mailbox is still pending.
 
 ### Other leads
 

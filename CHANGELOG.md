@@ -2,6 +2,10 @@
 
 ## `v0.5-beta`
 
+- Egg nickname choices appear beside the question for both ordinary eggs
+  and Manaphy. Up and Down move the highlight, A confirms and B declines.
+- Certificates stay in place after the initial pause. Credits start on the
+  names and keep your L + R selection across scene changes (payload v41).
 - Professor Oak's gender choice and both confirmation prompts respond to
   the first button press (payload v40).
 - Field Yes/No questions no longer flash the lower-screen icon while the

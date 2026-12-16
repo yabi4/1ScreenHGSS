@@ -120,7 +120,7 @@ def patch(rom_bytes: bytes, log=print, auto_battle=True,
     inject.set_uncompressed(arm9)
 
     payload, meta = load_payload()
-    grid_enabled = False
+    edited_overlays = set()
     if auto_battle:
         values, delta = regions.resolve(arm9, overlays)
 
@@ -191,6 +191,14 @@ def patch(rom_bytes: bytes, log=print, auto_battle=True,
         payload = inject.fill_config(payload, meta["symbols"]["OneScreen_Config"],
                                      meta["load_addr"], values)
 
+        for oid, name, edit in ((78, "Certificates", inject.certificates),
+                                (76, "Credits", inject.credits)):
+            if oid in ov_data and edit(ov_data[oid], overlays[oid].ramAddress):
+                edited_overlays.add(oid)
+                log(f"  {name}: automatic screen changes disabled")
+            else:
+                log(f"  {name}: unverified overlay, keeping retail behaviour")
+
         # The top-screen command labels, rasterised from this ROM's own message
         # archive and font so the build speaks whatever language the dump does.
         # If anything about that data is not what we expect we ship without
@@ -210,13 +218,21 @@ def patch(rom_bytes: bytes, log=print, auto_battle=True,
             payload = inject.fill_labels(payload,
                                          meta["symbols"]["OneScreen_Labels"],
                                          meta["load_addr"], blob)
-            if inject.patch_field_focus(arm9, meta["symbols"]["OneScreen_FieldFocus"]):
+            egg = (95 in ov_data and inject.egg_menu(
+                ov_data[95], overlays[95].ramAddress, meta["symbols"]))
+            focus = "OneScreen_EggFocus" if egg else "OneScreen_FieldFocus"
+            if egg:
+                edited_overlays.add(95)
+                log("  Egg      : inline nickname choices")
+            else:
+                log("  Egg      : unverified menu, keeping retail behaviour")
+            if inject.patch_field_focus(arm9, meta["symbols"][focus]):
                 log("  Dialogue : lower-screen indicator hidden for field prompts")
             else:
                 log("  Dialogue : unverified text printer, keeping native indicator")
             if grid is not None:
                 ov_data[12] = grid
-                grid_enabled = True
+                edited_overlays.add(12)
                 log("  Commands : 2x2 grid with immediate controller input")
             else:
                 log("  Commands : unverified code or wide labels, keeping retail layout")
@@ -252,7 +268,7 @@ def patch(rom_bytes: bytes, log=print, auto_battle=True,
     touched = []
     for ovid, ov in sorted(overlays.items()):
         picks = by_module.get(f"ov{ovid:03d}")
-        if not picks and not (grid_enabled and ovid == 12):
+        if not picks and ovid not in edited_overlays:
             continue
         buf = ov_data[ovid]
         sites.apply(buf, picks or [])

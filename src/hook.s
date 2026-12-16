@@ -908,7 +908,7 @@ EVOLUTION_TASK_ORIG     = 0x02075D09 @ sub_02075D08, Thumb
     .global OneScreen_Signature
 OneScreen_Signature:
     .ascii  "1SGS"
-    .word   0x00000028          @ payload version
+    .word   0x00000029          @ payload version
 
 @ Filled in by the patcher from the ROM being patched. Defaults are French, so
 @ an unconfigured payload still works there. Keep the field order in step with
@@ -5308,6 +5308,26 @@ OneScreen_MainRamRange:
 @ receives our Yes/No labels. The caller still uploads the window and advances
 @ past the control. Forward other windows and indicator variants unchanged.
 @ r0 = TextPrinter, r1/r2 = x/y, r3 = indicator variant (zero = lower LCD).
+    .global OneScreen_EggFocus
+    .thumb_func
+OneScreen_EggFocus:
+    @ Only installed together with the two overlay 95 cursor hooks.
+    cmp     r3, #0
+    bne     OneScreen_FieldFocus
+    push    {r4, r5}
+    ldr     r4, [r0, #4]
+    ldr     r5, [r4, #4]            @ MAIN_1, x=2, y=19, width=27
+    ldr     r3, =0x1B130201
+    cmp     r5, r3
+    bne     3f
+    ldr     r5, [r4, #8]            @ height=4, palette=14, base tile=59
+    ldr     r3, =0x003B0E04
+    cmp     r5, r3
+    bne     3f
+    pop     {r4, r5}
+    bx      lr
+3:  pop     {r4, r5}
+    movs    r3, #0
     .global OneScreen_FieldFocus
     .thumb_func
 OneScreen_FieldFocus:
@@ -5327,6 +5347,34 @@ OneScreen_FieldFocus:
 1:  ldr     r4, =0x020204FD         @ verified RenderScreenFocusIndicatorTile
     blx     r4
 2:  pop     {r4, pc}
+    .align  2
+    .pool
+
+@ UpdateCursor has already converted the native selection to a row in r4.
+@ Keep both engines in sync for D-pad, touch and B cancellation.
+LABEL_GEO_EGG = 10
+    .global OneScreen_EggCursor
+    .thumb_func
+OneScreen_EggCursor:
+    push    {r4, lr}
+    ldr     r3, =0x0200DDB9         @ ManagedSprite_SetPositionXY
+    blx     r3
+    ldr     r0, =0x050001D8         @ palette 14, colour 12
+    bl      OneScreen_BandTheme
+    movs    r0, r4
+    adds    r0, #(LABEL_GEO_EGG << 4)
+    bl      OneScreen_BattleMenu
+    pop     {r4, pc}
+
+    .global OneScreen_EggHide
+    .thumb_func
+OneScreen_EggHide:
+    push    {r4, lr}
+    ldr     r3, =0x0200DCE9         @ ManagedSprite_SetDrawFlag
+    blx     r3
+    movs    r0, #((LABEL_GEO_EGG << 4) + 2)
+    bl      OneScreen_BattleMenu
+    pop     {r4, pc}
     .align  2
     .pool
 

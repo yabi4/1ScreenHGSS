@@ -293,3 +293,66 @@ def battle_grid(data, base, system, symbols):
     out[pos + 0x118:pos + 0x118 + len(block)] = block
     struct.pack_into("<H", out, pos + 0x168, 0x46C0)  # nop instead of movs r5, #LEFT
     return out
+
+
+def _unique_thumb(data, pattern):
+    offset = data.find(pattern)
+    if offset < 0 or offset % 2 or data.find(pattern, offset + 1) >= 0:
+        return None
+    return offset
+
+
+def certificates(data, _base):
+    """After the timer, go straight to input (4) instead of scrolling (3)."""
+    before = bytes.fromhex("201c 4230 0088 4234 401c 2080 39e0")
+    scroll = bytes.fromhex("0320 2860 36e0 4021 625e 311c c039 8a42 05dd"
+                           "111f 4034 2180 00f0 ccf9 2ae0 311c c039 4034"
+                           "2180 00f0 c5f9 0420 2860 21e0")
+    pos = _unique_thumb(data, before + scroll)
+    if pos is None:
+        return False
+    data[pos + len(before)] = 4
+    return True
+
+
+def credits(data, base):
+    """Consume scene requests and update screensFlipped, preserving POWCNT1."""
+    callback = bytes.fromhex("08b5 0888 0028 0bd0 0648 0022 0a80 417a"
+                             "0129 01d1 4272 01e0 0121 4172")
+    pos = _unique_thumb(data, callback)
+    if pos is None:
+        return False
+    site = pos + len(callback)
+    if data[site:site + 6] != thumb_bl(base + site, 0x02022D3C) + b"\x08\xbd":
+        return False
+    # Only this scene-change BL. Entry and The End still swap normally.
+    data[site:site + 4] = bytes.fromhex("c046 c046")
+    return True
+
+
+def egg_menu(data, base, symbols):
+    """Verify both native sprite calls before redirecting either one."""
+    cursor = bytes.fromhex("687e 0128 02d0 0228 02d0 03e0 0024 03e0 0124 01e0")
+    # Both creation sites must still use the 27x4 window with tile 59,
+    # palette 14. The row addresses in labels.build depend on this layout.
+    window = bytes.fromhex("1320 0090 1b20 0190 0420 0290 3b20 0390 0e20 0490"
+                           "211c 6068 1831 2a1c 0223")
+    if data.count(window) != 2:
+        return False
+    pos = _unique_thumb(data, cursor)
+    if pos is None:
+        return False
+    move = pos + 0x24
+    close = move - 0x1A4
+    # Run disables layers 5 and 6 before hiding the cursor.
+    hide = (bytes.fromhex("0520 0021") + thumb_bl(base + close - 16, 0x0201BC28)
+            + bytes.fromhex("0620 0021") + thumb_bl(base + close - 8, 0x0201BC28)
+            + bytes.fromhex("2069 0021") + thumb_bl(base + close, 0x0200DCE8))
+    position = (bytes.fromhex("0449 a300 044a c95e d25e 2869")
+                + thumb_bl(base + move, 0x0200DDB8) + bytes.fromhex("38bd"))
+    if (close < 20 or data[close - 20:close + 4] != hide
+            or data[move - 12:move + 6] != position):
+        return False
+    data[move:move + 4] = thumb_bl(base + move, symbols["OneScreen_EggCursor"])
+    data[close:close + 4] = thumb_bl(base + close, symbols["OneScreen_EggHide"])
+    return True

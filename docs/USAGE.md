@@ -178,6 +178,9 @@ the screen back to the world by itself.
 | Pokégear, main menu, trainer card, options | their UI |
 | Name entry | the keyboard |
 | New game — Oak's speech | his text, with his questions answered beside it (below) |
+| Egg hatching | nickname choices beside the question. Use Up/Down, A to confirm or B for No |
+| Certificates | the full certificate stays in place. Press A or B after a second to close |
+| Credits | names by default. L + R switches to the walking trainers and back. The selected view stays until the finale |
 | Flying | the flight animation, from the moment you confirm the destination |
 | Dig, Escape Rope, Teleport | the world, not the menu you set off from |
 | Evolution, and any move it teaches | the Pokémon, the narration and compact `Yes / No` choices |
