@@ -7,6 +7,7 @@ import pygame as pg
 from ndspy import fnt
 
 from onescreen import labels
+from standalone.storage import VOLUMES
 
 
 # HGSS character codes. Names outside this alphabet use a fallback glyph.
@@ -29,22 +30,21 @@ def cartridge_font(rom):
 
 
 def draw_volume(panel, x, y, volume, selected):
-    # Pixel-aligned speaker outline, with room for three waves or a mute X.
+    # 16 × 11 native pixels. Draw each wave separately so all three stay legible.
     ink = 'white' if selected else 'black'
+
     def line(points):
         pg.draw.lines(panel, ink, False, [(x + i, y + j) for i, j in points])
 
-    line([(0, 5), (5, 5), (10, 1), (11, 1), (11, 15), (10, 15),
-          (5, 11), (0, 11), (0, 5)])
+    line([(0, 3), (4, 3), (7, 0), (7, 10), (4, 7), (0, 7), (0, 3)])
     if volume == 0:
-        line([(14, 5), (20, 11)])
-        line([(14, 11), (20, 5)])
-    for wave in range(volume // 25 - 1):
-        start = 13 + 2 * wave
-        top = 5 - 2 * wave
-        edge = start + 1 + wave
-        line([(start, top), (edge, top + wave + 1),
-              (edge, 15 - top - wave), (start, 16 - top)])
+        line([(10, 3), (14, 7)])
+        line([(10, 7), (14, 3)])
+    waves = (((9, 3), (10, 4), (10, 6), (9, 7)),
+             ((11, 2), (12, 3), (12, 7), (11, 8)),
+             ((13, 0), (15, 2), (15, 8), (13, 10)))
+    for wave in waves[:VOLUMES.index(volume)]:
+        line(wave)
 
 
 class Overlay:
@@ -112,7 +112,7 @@ class Overlay:
                 pg.draw.rect(panel, 'black', (8, y, width - 16, 18), border_radius=2)
                 text('▶', 11, y + 1, True)
             if menu.page == 'Options' and name == 'Volume':
-                draw_volume(panel, width - 35, y, menu.storage.volume, selected)
+                draw_volume(panel, width - 30, y + 3, menu.storage.volume, selected)
                 text(name, 23, y + 1, selected)
                 continue
             value_width = sum(self.glyph(ch, selected).get_width() for ch in value)

@@ -51,7 +51,7 @@ class PortableTest(unittest.TestCase):
         menu.press('down')
         self.assertEqual(self.storage.volume, 100)
         self.assertIsNone(menu.press('right'))
-        for key, levels in [('left', (75, 50, 25, 0)), ('right', (25, 50, 75, 100))]:
+        for key, levels in [('left', (50, 25, 0)), ('right', (25, 50, 100))]:
             for level in levels:
                 self.assertEqual(menu.press(key), 'volume')
                 self.assertIsNone(menu.press('accept'))
@@ -64,6 +64,24 @@ class PortableTest(unittest.TestCase):
         self.assertEqual(menu.page, 'My Save')
         menu.press('back')
         self.assertEqual((menu.page, menu.index), ('Options', 2))
+
+    def test_previous_two_wave_setting(self):
+        self.storage.file.write_text(json.dumps({'volume': 75}))
+        self.assertEqual(Storage(self.folder).volume, 50)
+        self.assertEqual(json.loads(self.storage.file.read_text())['volume'], 50)
+
+    def test_volume_icon(self):
+        from standalone.overlay import draw_volume, pg
+        for selected in (True, False):
+            ink = pg.Color('white' if selected else 'black')
+            for volume, waves in ((0, 0), (25, 1), (50, 2), (100, 3)):
+                panel = pg.Surface((20, 16), pg.SRCALPHA)
+                draw_volume(panel, 0, 0, volume, selected)
+                self.assertTrue(pg.Rect(0, 0, 16, 11).contains(panel.get_bounding_rect()))
+                self.assertEqual(panel.get_at((7, 5)), ink)
+                self.assertEqual(panel.get_at((10, 3)) == ink, volume == 0)
+                if volume:
+                    self.assertEqual(sum(panel.get_at((x, 5)) == ink for x in (10, 12, 15)), waves)
 
     def test_invalid_volume_falls_back_to_full(self):
         for value in (False, None, 30, -25, 125, '50'):
@@ -81,7 +99,7 @@ class PortableTest(unittest.TestCase):
             self.assertFalse(samples)
             sound.assert_not_called()
             channel.queue.assert_not_called()
-            for volume in (25, 50, 75, 100):
+            for volume in (25, 50, 100):
                 game.play_audio(channel, bytearray(8192), volume)
                 sound.return_value.set_volume.assert_called_with(volume / 100)
                 channel.queue.assert_called_with(sound.return_value)

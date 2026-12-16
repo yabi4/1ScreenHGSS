@@ -68,8 +68,8 @@ to resize it. Changes to the rendering take effect when you resume.
   Switch it off to return to the window.
 
 On **Volume**, press **Left** to turn the game down or **Right** to turn it up.
-Three waves mean 100%, two mean 75%, one means 50%, and the speaker alone
-means 25%. An X means mute. A and Enter leave the volume unchanged. The
+Three waves mean 100%, two mean 50% and one means 25%.
+An X means mute. A and Enter leave the volume unchanged. The
 setting applies when you resume and is saved in `settings.json` across slots.
 
 **RESET** asks before rebooting the game with your current save slot.

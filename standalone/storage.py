@@ -7,7 +7,7 @@ from tempfile import NamedTemporaryFile
 
 SAVE_BYTES = 512 * 1024
 ORIGINAL = (256, 192)
-VOLUMES = (0, 25, 50, 75, 100)
+VOLUMES = (0, 25, 50, 100)
 
 
 def replace(path, data):
@@ -35,6 +35,9 @@ class Storage:
         if not isinstance(values, dict):
             values = {}
         volume = values.get('volume')
+        # Keep the two-wave setting from the first 0.5 preview without raising the volume.
+        if volume == 75:
+            volume = 50
         self.volume = volume if type(volume) is int and volume in VOLUMES else 100
         self.fullscreen = values.get('fullscreen') is True
         self.widescreen = values.get('widescreen') is True

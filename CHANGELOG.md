@@ -3,7 +3,7 @@
 ## `v0.5`
 
 - Standalone adds Volume between Graphics and My Save. Left and Right
-  change it in 25% steps from mute to full volume. The player remembers
+  choose mute, 25%, 50% or 100%. The player remembers
   the setting across restarts.
 
 - The PC mailbox shows the open letter until you close it. Pokégear calls
