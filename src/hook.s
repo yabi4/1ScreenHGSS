@@ -29,7 +29,7 @@ SWAP_BIT    = 0x8000            @ bit 15: 1 = engine A -> top LCD
 @     +0x00  GFIntrCB vBlankIntr    each app installs its own, so it identifies
 @                                   the running app - what we call app_callback
 @     +0x38  int heldKeysRaw        the pad, before button-mode remapping
-@     +0x48  int newKeys            (unused here; we derive edges ourselves)
+@     +0x48  int newKeys            (used by the battle command grid)
 @     +0x69  u8  screensFlipped     the game's OWN routing flag - see the note
 @                                   at the top of OneScreen_SetSwap
 DEF_PAD_HELD       = 0x021D1164 @ gSystem.heldKeysRaw
@@ -498,7 +498,8 @@ SM_CELLS           = 8
 LABEL_GEO_EXTRA_OFF = SM_PLANS_OFF + SM_CELLS * SM_N_LAYOUTS  @ labels.EXTRA_GEO_OFF
 SM_SP_CELLS        = 16         @ OneScreen_StartMenu's frame: the cell plan,
 SM_SP_HI           = 24         @ the highlighted cell,
-SM_FRAME_SP        = 28         @ and the frame's size
+SM_SP_NAME         = 28
+SM_FRAME_SP        = 32         @ and the frame's size
 
 @ The panel's record in the label blob, and the offsets inside it. Written by
 @ onescreen/labels.py::_startmenu; the layout is documented there.
@@ -908,7 +909,7 @@ EVOLUTION_TASK_ORIG     = 0x02075D09 @ sub_02075D08, Thumb
     .global OneScreen_Signature
 OneScreen_Signature:
     .ascii  "1SGS"
-    .word   0x00000025          @ payload version
+    .word   0x0000002A          @ payload version
 
 @ Filled in by the patcher from the ROM being patched. Defaults are French, so
 @ an unconfigured payload still works there. Keep the field order in step with
@@ -994,8 +995,8 @@ lr_timer:       .word 0         @ frames left before it is let through
 @ sCursorArrayMainMenu (src/battle/battle_input.c:281) flattened to
 @ [menuY*3 + menuX], mapping the game's 2x3 cursor grid onto our four label
 @ images. FIGHT spans the whole top row; the bottom row is BAG, RUN, POKEMON
-@ left to right - which is why the labels are drawn in that arrangement rather
-@ than a 2x2. Values are image indices: 0 FIGHT, 1 BAG, 2 POKEMON, 3 RUN.
+@ left to right. The 2x2 controller grid maps back to these coordinates.
+@ Values are image indices: 0 FIGHT, 1 BAG, 2 POKEMON, 3 RUN.
 cursor_cmd:
     .byte   0, 0, 0
     .byte   1, 3, 2
@@ -1536,6 +1537,90 @@ OneScreen_BattleYesNo:
 64: movs    r0, #0
 65: adds    r0, #(LABEL_GEO_YN << 4)
     pop     {r3, pc}
+    .align  2
+    .pool
+
+@ BattleInput_CheckCursorInput calls here in place of ldrb / cmp.
+@ r0 = BattleInput, r1 = templates, r2 = current funcCursor, r6 = cursor offset.
+@ Return NE to take the normal enabled path, which polls newKeys exactly once.
+@ Other cursor handlers keep the retail activation logic.
+    .global OneScreen_BattleActivate
+    .thumb_func
+OneScreen_BattleActivate:
+    push    {r0, r2, r3, lr}
+    ldrb    r3, [r0, r6]
+    cmp     r3, #0
+    bne     1f
+    ldr     r1, [r1, #0x50]        @ template 1 (+0x30), funcCursor (+0x20)
+    cmp     r1, r2
+    bne     1f
+    adds    r1, r0, r6
+    strb    r3, [r1, #4]           @ clear keyPressed
+    movs    r3, #1
+    strb    r3, [r1]               @ enabled
+    movs    r1, #1
+    blx     r2                     @ restore this battler's saved command
+    movs    r3, #1
+1:  cmp     r3, #0
+    pop     {r0, r2, r3, pc}
+
+@ r0 = BattleMenuCursor, r1 = gSystem.newKeys. Return the key for the
+@ original sound / cursor / confirmation code, or zero at a blocked edge.
+@ Command ID bits are row:column. Only the game-facing coordinates use 3x2.
+    .global OneScreen_BattleGrid
+    .thumb_func
+OneScreen_BattleGrid:
+    push    {r4, lr}
+    ldrb    r2, [r0, #1]
+    ldrb    r3, [r0, #2]
+    cmp     r2, #1
+    bhi     8f
+    cmp     r3, #2
+    bhi     8f
+    lsls    r4, r2, #1
+    adds    r2, r4, r2
+    adds    r2, r2, r3
+    ldr     r3, =cursor_cmd
+    ldrb    r2, [r3, r2]
+    movs    r3, #2                 @ vertical movement toggles the row
+    movs    r4, #0x40              @ up
+    tst     r1, r4
+    bne     4f
+    movs    r4, #0x80              @ down
+    tst     r1, r4
+    bne     5f
+    movs    r3, #1                 @ horizontal movement toggles the column
+    movs    r4, #0x20              @ left
+    tst     r1, r4
+    bne     4f
+    movs    r4, #0x10              @ right
+    tst     r1, r4
+    bne     5f
+    movs    r0, #KEY_A
+    tst     r1, r0
+    bne     9f
+    movs    r0, #KEY_B
+    ands    r0, r1
+    b       9f
+4:  tst     r2, r3
+    beq     8f
+    b       6f
+5:  tst     r2, r3
+    bne     8f
+6:  eors    r2, r3
+    ldr     r1, =battle_grid_x
+    ldrb    r1, [r1, r2]
+    strb    r1, [r0, #2]
+    cmp     r2, #0
+    beq     7f
+    movs    r2, #1
+7:  strb    r2, [r0, #1]
+    movs    r0, r4
+    b       9f
+8:  movs    r0, #0
+9:  pop     {r4, pc}
+battle_grid_x:
+    .byte   1, 0, 2, 1             @ FIGHT, BAG, POKEMON, RUN
     .align  2
     .pool
 
@@ -3087,6 +3172,18 @@ OneScreen_OakExec:
     ldrb    r1, [r4, r1]
     cmp     r1, #1
     bhi     67f
+
+    @ The highlight is already visible. Enable the native pad handler before
+    @ its first poll so the first new key moves or confirms the shown choice.
+    @ Leave inPadMode alone during a pending press animation (pressDelay).
+    ldr     r2, =OAK_MENU_OFF
+    adds    r2, r4, r2
+    ldrb    r3, [r2, #6]            @ menuData.pressDelay
+    cmp     r3, #0
+    bne     .Loak_show_choice
+    movs    r3, #1
+    strb    r3, [r2, #2]            @ menuData.inPadMode
+.Loak_show_choice:
     pop     {r0, r2}
     adds    r0, r0, r1
     bl      OneScreen_OakDraw
@@ -3343,6 +3440,8 @@ OneScreen_MenuGone:
 OneScreen_StartMenu:
     push    {r4, r5, r6, r7, lr}
     sub     sp, #SM_FRAME_SP
+    movs    r1, #0
+    str     r1, [sp, #SM_SP_NAME]
     ldr     r7, =OneScreen_Labels
     ldr     r0, [r7]
     ldr     r1, =LABEL_MAGIC
@@ -3429,7 +3528,13 @@ OneScreen_StartMenu:
     cmp     r3, #0
     bne     53f                     @ shown: keep its label
 52: movs    r1, #0xFF
-53: add     r3, sp, #SM_SP_CELLS
+53: cmp     r1, #3                  @ Trainer strip in this live layout
+    bne     54f
+    lsls    r3, r2, #4
+    adds    r3, r3, r4
+    subs    r3, #128                @ iconWindows[slot] before icons[]
+    str     r3, [sp, #SM_SP_NAME]
+54: add     r3, sp, #SM_SP_CELLS
     strb    r1, [r3, r2]
     adds    r2, #1
     cmp     r2, #SM_CELLS
@@ -3513,6 +3618,9 @@ OneScreen_StartMenu:
     adds    r0, r0, r1
     ldr     r1, [r7, #SM_TILES_DEST]
     bl      OneScreen_Unpack
+    ldr     r0, =name_uploaded
+    movs    r1, #0
+    str     r1, [r0]
     ldr     r0, =OneScreen_Labels   @ both palettes at once; the builder keeps
     ldr     r1, [r7, #SM_PAL_OFF]   @ the highlighted one immediately after
     adds    r1, r0, r1
@@ -3526,7 +3634,14 @@ OneScreen_StartMenu:
     movs    r1, #1
     str     r1, [r0]
 
-74: ldrb    r0, [r7, #SM_CELL_W]    @ spilled: the inner loops need every register
+74: @ The field can return from another app before the touch menu is ready.
+    ldr     r0, =name_uploaded
+    ldr     r0, [r0]
+    cmp     r0, #0
+    bne     55f
+    ldr     r0, [sp, #SM_SP_NAME]
+    bl      OneScreen_TrainerName
+55: ldrb    r0, [r7, #SM_CELL_W]    @ spilled: the inner loops need every register
     str     r0, [sp]
     ldrb    r0, [r7, #SM_CELL_H]
     str     r0, [sp, #4]
@@ -5207,6 +5322,81 @@ OneScreen_MainRamRange:
     .align  2
     .pool
 
+@ RenderText handles {YESNO 0} before the field choice controller is live.
+@ Skip just the indicator draw into the 4bpp MAIN_3 dialogue window that
+@ receives our Yes/No labels. The caller still uploads the window and advances
+@ past the control. Forward other windows and indicator variants unchanged.
+@ r0 = TextPrinter, r1/r2 = x/y, r3 = indicator variant (zero = lower LCD).
+    .global OneScreen_EggFocus
+    .thumb_func
+OneScreen_EggFocus:
+    @ Only installed together with the two overlay 95 cursor hooks.
+    cmp     r3, #0
+    bne     OneScreen_FieldFocus
+    push    {r4, r5}
+    ldr     r4, [r0, #4]
+    ldr     r5, [r4, #4]            @ MAIN_1, x=2, y=19, width=27
+    ldr     r3, =0x1B130201
+    cmp     r5, r3
+    bne     3f
+    ldr     r5, [r4, #8]            @ height=4, palette=14, base tile=59
+    ldr     r3, =0x003B0E04
+    cmp     r5, r3
+    bne     3f
+    pop     {r4, r5}
+    bx      lr
+3:  pop     {r4, r5}
+    movs    r3, #0
+    .global OneScreen_FieldFocus
+    .thumb_func
+OneScreen_FieldFocus:
+    push    {r4, lr}
+    cmp     r3, #0
+    bne     1f
+    ldr     r4, [r0, #4]            @ TextPrinterTemplate.window
+    ldrb    r4, [r4, #4]            @ Window.bgId
+    cmp     r4, #3
+    bne     1f
+    ldr     r4, [r0, #4]
+    ldrh    r4, [r4, #10]           @ baseTile and colour mode
+    ldr     r3, =0x237              @ labels.FIELD_BASE_TILE
+    cmp     r4, r3
+    beq     2f
+    movs    r3, #0                  @ restore the original variant
+1:  ldr     r4, =0x020204FD         @ verified RenderScreenFocusIndicatorTile
+    blx     r4
+2:  pop     {r4, pc}
+    .align  2
+    .pool
+
+@ UpdateCursor has already converted the native selection to a row in r4.
+@ Keep both engines in sync for D-pad, touch and B cancellation.
+LABEL_GEO_EGG = 10
+    .global OneScreen_EggCursor
+    .thumb_func
+OneScreen_EggCursor:
+    push    {r4, lr}
+    ldr     r3, =0x0200DDB9         @ ManagedSprite_SetPositionXY
+    blx     r3
+    ldr     r0, =0x050001D8         @ palette 14, colour 12
+    bl      OneScreen_BandTheme
+    movs    r0, r4
+    adds    r0, #(LABEL_GEO_EGG << 4)
+    bl      OneScreen_BattleMenu
+    pop     {r4, pc}
+
+    .global OneScreen_EggHide
+    .thumb_func
+OneScreen_EggHide:
+    push    {r4, lr}
+    ldr     r3, =0x0200DCE9         @ ManagedSprite_SetDrawFlag
+    blx     r3
+    movs    r0, #((LABEL_GEO_EGG << 4) + 2)
+    bl      OneScreen_BattleMenu
+    pop     {r4, pc}
+    .align  2
+    .pool
+
 @ Classify the stable overlay-27 mode-3 controller behind FieldSystem.
 @   0 invalid (fail closed to the native lower screen)
 @   1 transition/setup/idle/binary teardown (keep the world)
@@ -5837,6 +6027,281 @@ OneScreen_Frame:
     .pool
 
 @ ---------------------------------------------------------------------------
+@ The mailbox dispatcher's store and termination test. Only the Read action
+@ opens the letter. Keep it through the intervening flash until Close executes.
+    .global OneScreen_MailState
+    .thumb_func
+OneScreen_MailState:
+    push    {r0, lr}
+    ldr     r1, [r4]
+    str     r0, [r4]
+    cmp     r1, #16
+    beq     1f
+    cmp     r1, #14
+    bne     3f
+    cmp     r0, #15
+    bne     3f
+    movs    r0, #1
+    b       2f
+1:  movs    r0, #0
+2:  bl      OneScreen_SetSwap
+3:  ldr     r0, [sp]
+    cmp     r0, #25
+    pop     {r0, pc}
+
+@ The call sprite is visible during speech and hidden for the contact list
+@ and reply menu. Preserve the sprite call, including its original arguments.
+    .global OneScreen_Phone
+    .thumb_func
+OneScreen_Phone:
+    push    {r0, r1, r2, lr}
+    movs    r0, r1
+    bl      OneScreen_SetSwap
+    pop     {r0, r1}
+    ldr     r3, =0x02024831
+    blx     r3
+    pop     {r2, pc}
+
+@ Select is local to the verified overlay main functions. The outer Apricorn
+@ manager also hosts the party and juice screens, so check its state first.
+    .global OneScreen_Apricorn
+    .thumb_func
+OneScreen_Apricorn:
+    ldr     r2, [r1]
+    cmp     r2, #2
+    bne     .Lget_data
+    .global OneScreen_Detail
+    .thumb_func
+OneScreen_Detail:
+    ldr     r2, =cfg_pad_held
+    ldr     r2, [r2]
+    ldr     r2, [r2, #GS_NEW]
+    lsls    r2, r2, #29
+    bpl     .Lget_data
+    push    {r0, lr}
+    bl      OneScreen_Toggle
+    pop     {r0, r1}
+    mov     lr, r1
+.Lget_data:
+    ldr     r3, =0x02007291         @ OverlayManager_GetData
+    bx      r3
+    .align 2
+    .pool
+
+    .global OneScreen_Card
+    .thumb_func
+OneScreen_Card:
+    ldr     r2, [r1]
+    cmp     r2, #1                  @ only the card input state
+    beq     OneScreen_Detail
+    b       .Lget_data
+
+@ Pal Pad draws its second page only while inspecting a friend.
+@ Switch back during the screen change, before the roster accepts input.
+    .global OneScreen_PalPad
+    .thumb_func
+OneScreen_PalPad:
+    push    {r4, lr}
+    ldr     r4, [r1]
+    bl      .Lget_data
+    push    {r0, r1}
+    cmp     r4, #1
+    beq     1f
+    ldr     r0, [r0]
+    cmp     r0, #4
+    bne     2f
+    ldr     r2, =cfg_pad_held
+    ldr     r2, [r2]
+    ldr     r2, [r2, #GS_NEW]
+    lsls    r2, r2, #29
+    bpl     2f
+    bl      OneScreen_Toggle
+    b       2f
+1:  movs    r0, #0
+    bl      OneScreen_SetSwap
+2:  pop     {r0, r1}
+    pop     {r4, pc}
+
+    .global OneScreen_Dowsing
+    .thumb_func
+OneScreen_Dowsing:
+    push    {r4, lr}
+    movs    r4, r0
+    ldr     r3, =0x02050591         @ FieldSystem_TaskIsRunning
+    blx     r3
+    cmp     r0, #0
+    bne     3f                     @ scripts own the display
+    ldr     r1, =cfg_pad_held
+    ldr     r1, [r1]
+    ldr     r2, [r1, #GS_NEW]
+    movs    r3, #4
+    tst     r2, r3
+    beq     1f
+    movs    r0, r4
+    ldr     r3, =0x0203E13D         @ FieldSystem_IsPlayerMovementAllowed
+    blx     r3
+    cmp     r0, #0
+    beq     2f
+    bl      OneScreen_Toggle
+    b       2f
+1:  ldr     r1, [r1, #GS_HELD]
+    orrs    r2, r1
+    ldr     r1, =0xCF9              @ walk, A, X, Y, Start
+    tst     r2, r1
+    beq     2f
+    movs    r0, #0
+    bl      OneScreen_SetSwap
+2:  movs    r0, #0
+3:  pop     {r4, pc}
+
+    .global OneScreen_RadarExit
+    .thumb_func
+OneScreen_RadarExit:
+    push    {r0, lr}
+    movs    r0, #0
+    bl      OneScreen_SetSwap
+    pop     {r0, r1}
+    mov     lr, r1
+    ldr     r3, =0x02007235         @ DestroySysTaskAndEnvironment
+    bx      r3
+    .align 2
+    .pool
+
+@ Use the live icon window only for a validated, visible Trainer slot.
+@ The touch app owns nine 4bpp tiles across, two down. Each halfword is
+@ four pixels. Crop equal margins, rejecting any loss of ink before writing.
+    .global OneScreen_TrainerName
+    .thumb_func
+OneScreen_TrainerName:
+    push    {r4-r7, lr}
+    sub     sp, #12
+    cmp     r0, #0
+    beq     .Lname_done
+    movs    r4, r0
+    ldrb    r0, [r4, #4]
+    cmp     r0, #5
+    bne     .Lname_done
+    ldrb    r0, [r4, #7]
+    cmp     r0, #9
+    bne     .Lname_done
+    ldrh    r0, [r4, #8]
+    ldr     r1, =0x0402
+    cmp     r0, r1
+    bne     .Lname_done
+    ldr     r4, [r4, #12]
+    movs    r0, r4
+    ldr     r1, =576
+    bl      OneScreen_MainRamRange
+    cmp     r0, #0
+    beq     .Lname_done
+    ldrb    r1, [r7, #SM_CELL_W]
+    cmp     r1, #9
+    bhi     .Lname_done
+    movs    r0, #9
+    subs    r0, r0, r1
+    str     r0, [sp]                @ half-columns to trim on each side
+    adds    r0, r1, #0
+    adds    r0, #9
+    str     r0, [sp, #4]            @ exclusive right edge
+    ldr     r5, [r7, #SM_TILES_DEST]
+    movs    r0, #192                @ strip 3, two rows of 32-byte tiles
+    muls    r0, r1
+    adds    r5, r5, r0
+    str     r5, [sp, #8]            @ VRAM destination
+    ldr     r5, =name_scratch
+    movs    r6, #0                  @ whether any ink was found
+    movs    r7, #0                  @ source half-column, 0..17 per row
+.Lname_column:
+    movs    r0, #1
+    ands    r0, r7
+    lsls    r0, r0, #1
+    lsrs    r1, r7, #1
+    lsls    r1, r1, #5
+    adds    r0, r0, r1              @ offset of first halfword
+    adds    r0, r0, r4
+    movs    r1, r7
+    cmp     r1, #18
+    blo     1f
+    subs    r1, #18
+1:  ldr     r2, [sp]
+    cmp     r1, r2
+    blo     .Lname_margin
+    ldr     r3, [sp, #4]
+    cmp     r1, r3
+    bhs     .Lname_margin
+    subs    r1, r1, r2
+    movs    r2, #1
+    ands    r1, r2
+    lsls    r1, r1, #1
+    adds    r1, r1, r5
+    push    {r4, r5, r7}
+    movs    r4, #8
+2:  ldrh    r3, [r0]
+    movs    r5, #4
+    movs    r7, #0
+3:  movs    r2, #15
+    ands    r2, r3
+    cmp     r2, #0
+    bne     4f
+    movs    r2, #15
+    b       5f
+4:  cmp     r2, #2
+    beq     5f
+    cmp     r2, #14
+    bne     .Lname_bad
+    movs    r2, #1
+    movs    r6, #1
+5:  lsrs    r7, r7, #4
+    lsls    r2, r2, #12
+    orrs    r7, r2
+    lsrs    r3, r3, #4
+    subs    r5, #1
+    bne     3b
+    strh    r7, [r1]
+    adds    r0, #4
+    adds    r1, #4
+    subs    r4, #1
+    bne     2b
+    pop     {r4, r5, r7}
+    movs    r0, #2
+    tst     r1, r0
+    beq     .Lname_step
+    adds    r5, #32
+    b       .Lname_step
+.Lname_margin:
+    movs    r1, #8
+6:  ldrh    r2, [r0]
+    cmp     r2, #0
+    bne     .Lname_done
+    adds    r0, #4
+    subs    r1, #1
+    bne     6b
+.Lname_step:
+    adds    r7, #1
+    cmp     r7, #36
+    blo     .Lname_column
+    cmp     r6, #0
+    beq     .Lname_done
+    ldr     r0, =name_scratch
+    ldr     r1, [sp, #8]
+7:  ldmia   r0!, {r2}
+    stmia   r1!, {r2}
+    cmp     r0, r5
+    blo     7b
+    ldr     r0, =name_uploaded
+    str     r6, [r0]
+    b       .Lname_done
+.Lname_bad:
+    add     sp, #12
+.Lname_done:
+    add     sp, #12
+    pop     {r4-r7, pc}
+    .align 2
+    .pool
+name_uploaded: .word 0
+name_scratch:
+    .space 576
+
 @ The command labels, rasterised from the ROM's own strings and font at patch
 @ time by onescreen/labels.py and written in here by inject.fill_labels. Kept
 @ last in the payload so adding to it never moves any code.

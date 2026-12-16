@@ -269,6 +269,27 @@ def test_battle_menu_id_and_cursor():
     assert h.call("OneScreen_BattleYesNo") == yn_set | 0
 
 
+def test_battle_grid_input():
+    h = Hook()
+    cursor = h.alloc(4)
+    coords = [(1, 0), (0, 1), (2, 1), (1, 1)]
+    for start, (x, y) in enumerate(coords):
+        for key, dx, dy in ((32, -1, 0), (16, 1, 0), (64, 0, -1), (128, 0, 1)):
+            h.write(cursor, bytes([1, y, x]))
+            col, row = start % 2 + dx, start // 2 + dy
+            moved = col in (0, 1) and row in (0, 1)
+            dest = row * 2 + col if moved else start
+            assert h.call("OneScreen_BattleGrid", cursor, key) == (key if moved else 0)
+            nx, ny = coords[dest]
+            assert h.read(cursor, 3) == bytes([1, ny, nx])
+    for key in (0, 1, 2):
+        assert h.call("OneScreen_BattleGrid", cursor, key) == key
+    for x in range(3):
+        h.write(cursor, bytes([1, 0, x]))
+        assert h.call("OneScreen_BattleGrid", cursor, 128) == 128
+        assert h.read(cursor, 3) == bytes([1, 1, 2])
+
+
 def test_battle_no_move_list_flash_after_damage():
     h = Hook()
     put_command_sets(h)
@@ -382,6 +403,22 @@ def command_layout(font, geo):
     if geo in (8, 9):
         return labels._layout_sparse(font, *words)
     return labels._layout(font, words)
+
+
+def test_command_columns():
+    font = inked_font()
+    for geo in (0, 5, 6, 7):
+        placed = command_layout(font, geo)
+        assert [item[3] for item in placed] == [
+            (0, 0, 56, 16), (56, 0, 56, 16), (0, 16, 56, 16), (56, 16, 56, 16)]
+    words = [a("A" * n) for n in (10, 5, 7, 8)]
+    assert labels._layout(font, words)[1][3] == (60, 0, 52, 16)
+    words[1] = a("B" * 10)
+    try:
+        labels._layout(font, words)
+    except labels.GridTooWide:
+        return
+    raise AssertionError("oversize command columns must trigger fallback")
 
 
 def geo_record_addr(base, geo):
@@ -806,6 +843,47 @@ def field(h: Hook, task_func=START_MENU_TASK, state=3, inhibit=0x180):
     return fs, tm, sm
 
 
+def test_field_focus_only_skips_lower_screen_in_dialogue():
+    h = Hook()
+    printer, window = h.alloc(0x34), h.alloc(16)
+    h.w32(printer + 4, window)
+    draws = []
+    h.stub(0x020204FC, lambda _, *args: draws.append(args))
+    for layer, tile, variant in (
+            (3, labels.FIELD_BASE_TILE, 0),
+            (3, labels.FIELD_BASE_TILE, 1),
+            (3, labels.FIELD_BASE_TILE, 2),
+            (3, labels.FIELD_BASE_TILE, 3),
+            (3, labels.FIELD_BASE_TILE + 1, 0),
+            (3, labels.FIELD_BASE_TILE | 0x8000, 0),
+            (1, labels.FIELD_BASE_TILE, 0)):
+        h.w8(window + 4, layer)
+        h.w16(window + 10, tile)
+        draws.clear()
+        args = (printer, 48, 16, variant)
+        h.call("OneScreen_FieldFocus", *args)
+        skip = (layer, tile, variant) == (3, labels.FIELD_BASE_TILE, 0)
+        assert draws == ([] if skip else [args])
+
+
+def test_field_focus_patch_requires_native_call_and_context():
+    from onescreen import inject
+    arm9 = bytearray(0x2500)
+    arm9[0x2478:0x2490] = bytes.fromhex(
+        "0004 030c a189 e289 201c 1ef0 3bf8 201c 2930 0078 0006 c00f")
+    hook = Hook().var("OneScreen_FieldFocus")
+    for off in (0x2478, 0x2482, 0x2484, 0x248E):
+        changed = arm9.copy()
+        changed[off] ^= 1
+        before = bytes(changed)
+        assert not inject.patch_field_focus(changed, hook)
+        assert changed == before
+    expected = arm9.copy()
+    expected[0x2482:0x2486] = inject.thumb_bl(0x02002482, hook)
+    assert inject.patch_field_focus(arm9, hook)
+    assert arm9 == expected
+
+
 def test_field_walk_validates_every_link():
     h = Hook()
     fs, tm, sm = field(h)
@@ -906,6 +984,33 @@ def cells_drawn(h: Hook, info):
 
 def lit(cells):
     return [i for i, (_k, hi) in enumerate(cells) if hi]
+
+
+def test_trainer_name_after_return():
+    # First frame back from the card can precede the live touch menu.
+    h = Hook()
+    info = put_startmenu(h)
+    fs, _, _ = field(h)
+    _, tsm = touch_menu(h, fs)
+    assert h.call("OneScreen_StartMenu") == 1
+    addr = labels.SM_CHAR_BASE + (labels.SM_BASE_TILE + 3 * info["strip_tiles"]) * 32
+    size = info["strip_tiles"] * 32
+    original = h.read(addr, size)
+    win = tsm + 0x3F0 + 4 * 16
+    source = h.alloc(576)
+    h.write(win + 4, struct.pack("<6BHI", 5, 0, 0, 9, 2, 4, 0x13E, source))
+    for invalid in (0, 0xEEEE, 0x3333):
+        h.w16(source, invalid)
+        assert h.call("OneScreen_StartMenu") == 1
+        assert h.read(addr, size) == original
+    h.w16(source, 0)
+    # Leftmost four pixels that fit and the bottom-right four, in tile order.
+    margin = 9 - info["strip_tiles"] // 2
+    offset = (margin // 2) * 32 + (margin % 2) * 2
+    h.w16(source + offset, 0xE20E)
+    h.w16(source + 574 - offset, 0x02EE)
+    assert h.call("OneScreen_StartMenu") == 1
+    assert h.read(addr, size) == b"\xf1\x12" + b"\xff" * (size - 4) + b"\x11\xf2"
 
 
 def test_startmenu_plans():
@@ -2112,6 +2217,29 @@ def test_oak_monologue_text_is_not_painted_over():
         h.call("OneScreen_OakExec", manager, manager + 0x14)
     for r in rows:
         assert h.read(r, 96) == bytes([0x11]) * 96, hex(r)
+
+
+def test_oak_two_choice_menus_start_in_pad_mode():
+    h = Hook()
+    data, _ = oak(h)
+    gsys = h.alloc(0x80)
+    h.w32(h.var("cfg_app_callback"), gsys)
+    manager = h.alloc(0x40)
+    h.w32(manager + 0x14 + 8, data)
+    orig = 0x02000151
+    h.w32(h.var("cfg_oak_exec_orig"), orig)
+    h.stub(orig, lambda *_: 0)
+    for state, count, cursor, delay, owned, expected in (
+            (65, 2, 0, 0, True, 1), (65, 2, 1, 0, True, 1),
+            (69, 2, 0, 0, True, 1), (98, 2, 0, 0, True, 1),
+            (64, 2, 0, 0, True, 0), (2, 3, 0, 0, True, 0),
+            (69, 2, 1, 1, True, 0), (98, 2, 0, 0, False, 0),
+            (65, 3, 0, 0, True, 0), (69, 2, 2, 0, True, 0)):
+        h.w32(gsys + 4, data if owned else 0)
+        h.w32(data + OAK_STATE, state)
+        h.write(data + 0x161, bytes([count, 0, cursor, 0, 16, delay]))
+        h.call("OneScreen_OakExec", manager, manager + 0x14)
+        assert h.read(data + 0x161, 6) == bytes([count, expected, cursor, 0, 16, delay])
 
 
 def test_oak_exec_pauses_the_blink_for_its_prompts():

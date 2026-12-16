@@ -163,6 +163,21 @@ def set_uncompressed(arm9: bytearray) -> None:
     struct.pack_into("<I", arm9, COMPRESSED_STATIC_END, 0)
 
 
+def patch_field_focus(arm9: bytearray, hook: int) -> bool:
+    """Redirect only the indicator call in RenderText's 0x0200 case."""
+    site = 0x02002482
+    off = site - ARM9_RAM
+    # Check the variant and coordinate loads, native target and post-call
+    # text-speed test. Leave unfamiliar text printers alone.
+    before = bytes.fromhex("0004 030c a189 e289 201c")
+    after = bytes.fromhex("201c 2930 0078 0006 c00f")
+    expected = before + thumb_bl(site, 0x020204FC) + after
+    if arm9[off - len(before):off + 4 + len(after)] != expected:
+        return False
+    arm9[off:off + 4] = thumb_bl(site, hook)
+    return True
+
+
 def patch_main_loop(arm9: bytearray, frame_addr: int) -> None:
     expected = thumb_bl(MAIN_LOOP_SITE, ORIG_LOOP_FN)
     actual = bytes(arm9[MAIN_LOOP_OFF:MAIN_LOOP_OFF + 4])
@@ -221,3 +236,195 @@ def add_autoload_block(arm9: bytearray, payload: bytes,
     struct.pack_into("<I", out, AUTOLOAD_LIST, new_list_addr)
     struct.pack_into("<I", out, AUTOLOAD_LIST_END, new_list_addr + len(old_list) + 12)
     return out
+
+
+def battle_grid(data, base, system, symbols):
+    """Return a patched overlay 12 copy, or None for the retail layout.
+
+    Offsets are relative to BattleInput_CheckCursorInput. Verify the register
+    contracts, template link, input source and branch destinations together.
+    French SoulSilver has this function at 0x02269A44. The overlay can move.
+    """
+    start = bytes.fromhex("70b5184e051c321c513aaa5616493023141c5c430c19226a")
+    pos = data.find(start)
+    if pos < 0 or pos % 4 or data.count(start) != 1 or pos + 0x258 > len(data):
+        return None
+    code = memoryview(data)[pos:]
+    checks = {
+        0x018: "002a02d1313b181c70bda95d002919d1",  # null / enabled tests
+        0x044: "01216e20a955002200012a54226a281c90470020c04370bd0021904770bd",
+        0x078: "f8b584b002916e49061c0a1c513ab3567418",  # r4 = cursor
+        0x0FC: "52483056052801d0062807d101214d4b",  # rival keeps 1x1
+        0x114: "051c34e00120215648000a180220474920568918405c0390032804d14648816c",
+        0x162: "3b48",      # load selection sound
+        0x168: "20250ae0",  # set LEFT and branch to dispatch
+        0x182: "202d0bd810d2022d05d8012d4ed32ad0022d33d0",
+    }
+    for offset, signature in checks.items():
+        expected = bytes.fromhex(signature)
+        if code[offset:offset + len(expected)] != expected:
+            return None
+    cursor, templates, keys = struct.unpack_from("<3I", code, 0x64)
+    if (cursor, keys) != (0x6DC, system):
+        return None
+    cur, menus, coords, sprite, menu_id, pad = struct.unpack_from("<6I", code, 0x238)
+    if (cur, menus, sprite, menu_id, pad) != (cursor, templates, 0x6D8, 0x68B, system):
+        return None
+    if coords < base or data[coords - base:coords - base + 6] != bytes([0, 0, 0, 1, 3, 2]):
+        return None
+    addr = base + pos
+    for menu in range(1, 21):
+        slot = templates - base + menu * 0x30 + 0x20
+        if not 0 <= slot <= len(data) - 4:
+            return None
+        callback = struct.unpack_from("<I", data, slot)[0]
+        if (callback == addr + 0x79) != (menu <= 8 or menu in (19, 20)):
+            return None
+    if code[0x164:0x168] != thumb_bl(addr + 0x164, 0x0200604C):
+        return None
+
+    out = bytearray(data)
+    out[pos + 0x22:pos + 0x26] = thumb_bl(addr + 0x22, symbols["OneScreen_BattleActivate"])
+    # Replace the 3x2 path. Preserve the rival branch and reuse the game's
+    # sound call and key dispatch. r5 must retain the actual direction.
+    block = (struct.pack("<3H", 0x1C20, 0x494C, 0x6C89)  # r0=r4, r1=gSystem.newKeys
+             + thumb_bl(addr + 0x11E, symbols["OneScreen_BattleGrid"])
+             + struct.pack("<4H", 0x1C05, 0x2D02, 0xD92C, 0xE01B))  # 0/A/B -> dispatch, else sound
+    out[pos + 0x118:pos + 0x118 + len(block)] = block
+    struct.pack_into("<H", out, pos + 0x168, 0x46C0)  # nop instead of movs r5, #LEFT
+    return out
+
+
+def _unique_thumb(data, pattern):
+    offset = data.find(pattern)
+    if offset < 0 or offset % 2 or data.find(pattern, offset + 1) >= 0:
+        return None
+    return offset
+
+
+def certificates(data, _base):
+    """After the timer, go straight to input (4) instead of scrolling (3)."""
+    before = bytes.fromhex("201c 4230 0088 4234 401c 2080 39e0")
+    scroll = bytes.fromhex("0320 2860 36e0 4021 625e 311c c039 8a42 05dd"
+                           "111f 4034 2180 00f0 ccf9 2ae0 311c c039 4034"
+                           "2180 00f0 c5f9 0420 2860 21e0")
+    pos = _unique_thumb(data, before + scroll)
+    if pos is None:
+        return False
+    data[pos + len(before)] = 4
+    return True
+
+
+def credits(data, base):
+    """Consume scene requests and update screensFlipped, preserving POWCNT1."""
+    callback = bytes.fromhex("08b5 0888 0028 0bd0 0648 0022 0a80 417a"
+                             "0129 01d1 4272 01e0 0121 4172")
+    pos = _unique_thumb(data, callback)
+    if pos is None:
+        return False
+    site = pos + len(callback)
+    if data[site:site + 6] != thumb_bl(base + site, 0x02022D3C) + b"\x08\xbd":
+        return False
+    # Only this scene-change BL. Entry and The End still swap normally.
+    data[site:site + 4] = bytes.fromhex("c046 c046")
+    return True
+
+
+def egg_menu(data, base, symbols):
+    """Verify both native sprite calls before redirecting either one."""
+    cursor = bytes.fromhex("687e 0128 02d0 0228 02d0 03e0 0024 03e0 0124 01e0")
+    # Both creation sites must still use the 27x4 window with tile 59,
+    # palette 14. The row addresses in labels.build depend on this layout.
+    window = bytes.fromhex("1320 0090 1b20 0190 0420 0290 3b20 0390 0e20 0490"
+                           "211c 6068 1831 2a1c 0223")
+    if data.count(window) != 2:
+        return False
+    pos = _unique_thumb(data, cursor)
+    if pos is None:
+        return False
+    move = pos + 0x24
+    close = move - 0x1A4
+    # Run disables layers 5 and 6 before hiding the cursor.
+    hide = (bytes.fromhex("0520 0021") + thumb_bl(base + close - 16, 0x0201BC28)
+            + bytes.fromhex("0620 0021") + thumb_bl(base + close - 8, 0x0201BC28)
+            + bytes.fromhex("2069 0021") + thumb_bl(base + close, 0x0200DCE8))
+    position = (bytes.fromhex("0449 a300 044a c95e d25e 2869")
+                + thumb_bl(base + move, 0x0200DDB8) + bytes.fromhex("38bd"))
+    if (close < 20 or data[close - 20:close + 4] != hide
+            or data[move - 12:move + 6] != position):
+        return False
+    data[move:move + 4] = thumb_bl(base + move, symbols["OneScreen_EggCursor"])
+    data[close:close + 4] = thumb_bl(base + close, symbols["OneScreen_EggHide"])
+    return True
+
+
+# Each redirect must match exactly once, including the original ARM9 BL.
+# Group the phone and radar calls so a partial match cannot strand the view.
+# (prefix, original function, suffix, resident replacement)
+SCENE_CALLS = {
+    101: ("Pokégear phone", (
+        ("38b5 84b0 051c bc30 0068 0c1c", 0x02024830, "281c 4830 0021", "Phone"),
+        ("6861 286c 0021", 0x02024830, "281c 0121 00f0 28f8 38bd", "Phone"),
+        ("206c 0121", 0x02024830, "201c 0021 00f0 09f8 10bd", "Phone"),
+    )),
+    51: ("Trainer card", (
+        ("30b5 83b0 0d1c", 0x02007290, "2968 041c 0529 79d8 4918", "Card"),
+    )),
+    122: ("Voltorb Flip", (
+        ("08b5", 0x02007290, "8f21 8900 4058 00f0 20f8 0028 01d0", "Detail"),
+    )),
+    43: ("Pal Pad", (
+        ("78b5 81b0 0d1c", 0x02007290, "041c 2868 0028 02d0 0128 5cd0 65e0 2068 0528", "PalPad"),
+    )),
+    58: ("Apricorn Box", (
+        ("10b5 0c1c", 0x02007290, "2168 0729 31d8 4918 7944 c988", "Apricorn"),
+    )),
+    110: ("Alph puzzle", (
+        ("38b5 0c1c", 0x02007290, "2168 051c 0829 30d8 4918 7944", "Detail"),
+    )),
+    28: ("Dowsing Machine", (
+        ("cf20 0121 8000 2150 a069", 0x02050590, "0128 0bd0 2648", "Dowsing"),
+        ("2069 00f0 66f8 281c", 0x02007234, "0820", "RadarExit"),
+    )),
+}
+
+
+def scene_calls(data, base, symbols, calls):
+    edits = []
+    for before, target, after, hook in calls:
+        prefix = bytes.fromhex(before)
+        # Short prologues repeat. Locate by the complete call and its context.
+        suffix = bytes.fromhex(after)
+        matches = []
+        pos = data.find(prefix)
+        while pos >= 0:
+            site = pos + len(prefix)
+            if site % 2 == 0 and data.startswith(thumb_bl(base + site, target) + suffix, site):
+                matches.append(site)
+            pos = data.find(prefix, pos + 1)
+        if len(matches) != 1:
+            return False
+        site = matches[0]
+        edits.append((site, thumb_bl(base + site, symbols["OneScreen_" + hook])))
+    for site, replacement in edits:
+        data[site:site + 4] = replacement
+    return True
+
+
+def mailbox(data, base, symbols):
+    # Require the dispatcher, Read -> 15 and the start of Close (16).
+    dispatch = bytes.fromhex("38b5 0c1c 2168 051c 8a00 0c49 8958 8847 2060 1928 01d1 0020 38bd")
+    pos = _unique_thumb(data, dispatch)
+    if pos is None or pos + 0x62C > len(data):
+        return False
+    table = struct.unpack_from("<I", data, pos + 0x3C)[0] - base
+    if not 0 <= table <= len(data) - 25 * 4:
+        return False
+    states = struct.unpack_from("<3I", data, table + 14 * 4)
+    if states != tuple(base + pos + offset for offset in (0x511, 0x5FD, 0x625)):
+        return False
+    if not data.startswith(bytes.fromhex("201c 00f0 b5f9 0f20 10bd"), pos + 0x56C):
+        return False
+    site = pos + 16
+    data[site:site + 4] = thumb_bl(base + site, symbols["OneScreen_MailState"])
+    return True

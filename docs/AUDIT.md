@@ -87,8 +87,8 @@ The remaining touch-heavy files are framework, not screens: `touchscreen.c`,
 
 This is consistent with what shipped: the screens the patch deliberately leaves on
 the bottom are the trainer-card signature, the Alph puzzles and the Pokéathlon — all
-genuinely stylus-driven, and none of them fixable, because moving them to the top would
-make them visible but untappable.
+genuinely stylus-driven, and moving them to the top alone would
+make them visible but untappable on DS hardware.
 
 ## What this method cannot clear
 
@@ -199,7 +199,7 @@ and, where it matters, what it inherits from the screen that opens it.
 | overlay | what it is | how it routes | verdict |
 |---|---|---|---|
 | 16 / 17 | berry pots | 17 writes `POWCNT1` itself | covered by the static flip |
-| 43 | Pal Pad | helper, flag set; every window on engine A | **was wrong - app-table entry, engine A on top** |
+| 43 | Pal Pad | helper, flag set | app-table entry puts the list on top. Check friend details separately. |
 | 45, 91-93 | Wi-Fi Plaza and its games | - | online only; not examined |
 | 50 | trainer card (outer) | runs 51 and 52, which have sites | covered (52, the signature, stays on touch) |
 | 53 | Oak's speech | - | handled explicitly |
@@ -207,9 +207,9 @@ and, where it matters, what it inherits from the screen that opens it.
 | 58 | apricorn box (outer) | its screens are overlay 59, with sites | covered by the static flip |
 | 61 | choose starter | helper, flag set | left alone: the question and the Pokémon are on engine B, which ends up on top; Left/Right/A choose |
 | 69 | Geonet globe | helper, flag set | left alone: the globe lands on the bottom, its text on top; offline it only shows your own entry |
-| 76 | credits | flips at every scene change by design (`FlipScreensCB`) | left alone: a two-screen show; no one-shot swap fits it |
-| 78 | certificates | none | fine: the same certificate is printed on both engines |
-| 95 | egg hatching | none | fine: all on engine A, opened from the field, which has engine A on top |
+| 76 | credits | scene changes call `FlipScreensCB` | recheck the selected engine at each flip |
+| 78 | certificates | none | the certificate scrolls from the main to the sub engine |
+| 95 | egg hatching | none | the question uses engine A and the nickname choices use B |
 | 96 | Pokéathlon course | helper | stays on touch, with the rest of the Pokéathlon |
 | 104, 105 | Magnet Train and ship cutscenes | helper, flag as the field left it | fine: 3D on engine A, which stays on top |
 | 121 | view rankings | helper, flag set; every window on engine A | **was wrong - app-table entry, engine A on top** |
@@ -243,13 +243,96 @@ and the Pokégear was the largest touch surface in the whole audit at 187 refere
 
 **Still open:**
 
-- [ ] Move relearner / move deletion
+- [ ] Move deletion and comparing known moves in the Move Relearner (the main list was play-tested)
 - [ ] Mail writing (Easy Chat)
 - [ ] Voltorb Flip
-- [ ] Apricorn box, berry pots
-- [ ] Pal Pad, view rankings (app-table entries added in v0.3, unplayed)
-- [ ] Trainer card pages (the signature page is expected to fail)
+- [x] Apricorn Box descriptions (v42)
+- [ ] Berry pots
+- [x] Pal Pad friend details (v42)
+- [ ] View rankings
+- [x] Trainer card and badge case (v42). Signature requires touch
 
-Anything that fails is fixable the same way the Pokédex was, provided it is an
-OverlayManager application — 45 of 129 overlays expose exactly one template that can be
-found structurally.
+A unique OverlayManager template gives the patcher a place to inspect the current state.
+45 of 129 overlays expose exactly one template. Some transitions happen inside a task or
+VBlank callback and need a more specific hook.
+
+## v0.5 review of screens that change during use
+
+Compared payload v39 with [ClickingMaster's single-screen fork][fork]. Payloads v41 and v42 address these cases. A working list or animation can still hide the next input.
+The checks below used the French SoulSilver dump (IPGF). Addresses identify
+observations on that build only. Verify code and overlay identity before patching
+another build, since several overlays reuse the same RAM.
+
+### Implemented in v41 and v42
+
+1. **Egg nickname prompt, overlay 95.** Both [hatching scenes][egg] use a
+   separate Yes/No menu. The question is on MAIN_1 at base tile 59, so the
+   field icon fix for MAIN_3 cannot reach it. Message 187, entry 1 ends in
+   `{YESNO 0}`. The buttons and cursor use the sub engine. In IPGF the
+   menu enables layers 5 and 6 at `0x021E7254` and disables them at
+   `0x021E72AA`. In CPU emulation the [input handler][egginput] at
+   `0x021E7470` wrote 1 for Up and 2 for Down at menu offset `+0x19`.
+   A confirmed the selection and B chose No. Touch, sprite and sound calls
+   were stubbed. The cursor hook mirrors the localized labels beside
+   the question and clears them when the cursor hides. The indicator guard
+   checks the window's layer, position, dimensions, palette and tile.
+   Test ordinary and Manaphy eggs, both answers, naming and return to the field.
+2. **PC mailbox, overlay 103.** The [list and letter][mailtext] use different
+   engines. The retail dispatcher at `0x021ED2F4` calls a state table. Read
+   returns state 15 and closing goes through a sprite flash before state 16.
+   The v42 hook follows [the letter's lifetime][mail] through the flash.
+   Check Read, Close, Give, Erase cancellation and return from the party.
+   This is separate from composing mail in Easy Chat.
+3. **Certificates, overlay 78.** [Both copies scroll][cert]. Starting in state
+   2 with a zero timer, the retail handler at `0x021E5A0C` reached state 4
+   on call 110. Intercepting the scroll requests in CPU emulation showed
+   MAIN_0/1 at −192 and SUB_0/1 at 0. The patch keeps the initial main-screen
+   position and advances directly to input after the wait. The fork instead
+   starts at the final sub-screen position. Verify the Shiny Leaves sprites
+   as well as the ordinary certificates.
+4. **Credits, overlay 76.** The retail callback at `0x021E68FC` toggled
+   the routing flag on three successive simulated scene changes with the
+   display helper stubbed. [ClickingMaster preserves the visible engine][credits]
+   across that call. We skip only the display call in the scene callback.
+   The game still starts on the names and selects the main engine for
+   The End. L + R changes the view between those two points. Test the first completion
+   and a replay, including the final screen.
+
+### v42 checks
+
+Run `python tools/check_scenes.py patched.nds` on IPGF with Unicorn.
+The tests run the installed scene hooks with stubbed game services.
+The mailbox test drives the dispatcher with simulated state returns.
+The French SoulSilver standalone player also passed these in-game checks.
+
+- PC mailbox opened a letter and returned to the list on B.
+- A [Pokégear call][phone] to Mom switched from dialogue to the savings
+  choices, back to speech and then to the contact list.
+- The X menu showed the [live Trainer label][name] on first open and
+  after returning from the card. See [the window checks](FINDINGS.md#the-trainer-card-row-uses-the-live-name).
+- Select switched between the [Trainer card][card] and badge case, showed
+  [Apricorn descriptions][apricorn] and revealed [Pal Pad details][pal].
+  Closing the details page returned to the roster.
+
+[Voltorb Flip][flip], the [Alph picture][alph] and [Dowsing radar][radar]
+still need in-game checks. Select is local to verified app routines, leaving
+the [Pokédex language button][dex] alone. Puzzle movement, radar scanning
+and signatures still need touch. Also check incoming calls, mail Give and
+Erase cancellation, and the v41 scenes in-game.
+
+[fork]: https://github.com/ClickingMaster/pokeheartgold-single-screen/tree/6984a3d67592157195940049be2e4bbbf933f9ff
+[egg]: https://github.com/ClickingMaster/pokeheartgold-single-screen/blob/6984a3d67592157195940049be2e4bbbf933f9ff/src/application/hatch_egg_app.c#L263-L289
+[egginput]: https://github.com/ClickingMaster/pokeheartgold-single-screen/blob/6984a3d67592157195940049be2e4bbbf933f9ff/src/application/hatch_egg_app.c#L1006-L1054
+[mailtext]: https://github.com/ClickingMaster/pokeheartgold-single-screen/blob/6984a3d67592157195940049be2e4bbbf933f9ff/src/application/mailbox_app_text.c#L36-L67
+[mail]: https://github.com/ClickingMaster/pokeheartgold-single-screen/blob/6984a3d67592157195940049be2e4bbbf933f9ff/src/application/mailbox_app_states.c#L368-L423
+[cert]: https://github.com/ClickingMaster/pokeheartgold-single-screen/blob/6984a3d67592157195940049be2e4bbbf933f9ff/src/certificates_app.c#L239-L286
+[credits]: https://github.com/ClickingMaster/pokeheartgold-single-screen/blob/6984a3d67592157195940049be2e4bbbf933f9ff/src/credits/credits.c#L829-L847
+[phone]: https://github.com/ClickingMaster/pokeheartgold-single-screen/blob/6984a3d67592157195940049be2e4bbbf933f9ff/src/application/pokegear/phone/phone_call.c#L287-L310
+[pal]: https://github.com/ClickingMaster/pokeheartgold-single-screen/blob/6984a3d67592157195940049be2e4bbbf933f9ff/src/application/palpad/palpad.c#L88-L92
+[apricorn]: https://github.com/ClickingMaster/pokeheartgold-single-screen/blob/6984a3d67592157195940049be2e4bbbf933f9ff/src/application/apricorn_box/apricorn_box_overlay.c#L80-L86
+[card]: https://github.com/ClickingMaster/pokeheartgold-single-screen/blob/6984a3d67592157195940049be2e4bbbf933f9ff/src/application/trainer_card/overlay_trainer_card_main.c#L854-L858
+[flip]: https://github.com/ClickingMaster/pokeheartgold-single-screen/blob/6984a3d67592157195940049be2e4bbbf933f9ff/src/voltorb_flip/voltorb_flip.c#L2395-L2398
+[dex]: https://github.com/ClickingMaster/pokeheartgold-single-screen/blob/6984a3d67592157195940049be2e4bbbf933f9ff/src/application/pokedex/pokedex_main_seq.c#L596-L604
+[name]: https://github.com/ClickingMaster/pokeheartgold-single-screen/blob/6984a3d67592157195940049be2e4bbbf933f9ff/src/field/touchscreen_menu.c#L1193-L1258
+[alph]: https://github.com/ClickingMaster/pokeheartgold-single-screen/blob/6984a3d67592157195940049be2e4bbbf933f9ff/src/alph_puzzle.c#L603-L609
+[radar]: https://github.com/ClickingMaster/pokeheartgold-single-screen/blob/6984a3d67592157195940049be2e4bbbf933f9ff/src/field/dowsing_mchn.c#L435-L452

@@ -1,5 +1,34 @@
 # Changelog
 
+## `v0.5`
+
+- Standalone adds Volume between Graphics and My Save. Left and Right
+  choose mute, 25%, 50% or 100%. The player remembers
+  the setting across restarts.
+
+- The PC mailbox shows the open letter until you close it. Pokégear calls
+  switch between speech and reply choices and return to contacts on hangup.
+- The X menu uses the live Trainer name when it fits, with the localized
+  Trainer label as a fallback.
+- Select switches views on the Trainer card, Voltorb Flip, Pal Pad friend
+  details, Apricorn Box, Alph puzzle and Dowsing Machine (payload v42).
+  Thanks to [ClickingMaster](https://github.com/ClickingMaster/pokeheartgold-single-screen)
+  for the screen transitions and app-specific shortcuts.
+- Egg nickname choices appear beside the question for both ordinary eggs
+  and Manaphy. Up and Down move the highlight, A confirms and B declines.
+- Certificates stay in place after the initial pause. Credits start on the
+  names and keep your L + R selection across scene changes (payload v41).
+- Professor Oak's gender choice and both confirmation prompts respond to
+  the first button press (payload v40).
+- Field Yes/No questions no longer flash the lower-screen icon while the
+  game prepares the choices. The text and input timing stay the same (payload v39).
+- Battle commands use a 2×2 grid in both outputs. The cursor responds to
+  the first fresh press and stops at row and column edges (payload v38).
+- The patcher keeps the original controls and layout together if it cannot
+  verify the battle routines or fit the translated labels.
+- Thanks to [ClickingMaster](https://github.com/ClickingMaster/pokeheartgold-single-screen)
+  for the example of automatic activation and mapping a grid to native coordinates.
+
 ## `V0.4`
 
 - **Standalone** builds a portable Windows executable, macOS app or Linux

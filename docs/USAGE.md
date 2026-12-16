@@ -28,7 +28,7 @@ Security (or run `xattr -dr com.apple.quarantine 1ScreenHGSS-<version>.app`). Th
 command-line build. The command line takes exactly the arguments `patch.py` does, below:
 
 ```bash
-./1screenhgss-cli-0.4-macos-arm64 mygame.nds --theme soulsilver
+./1screenhgss-cli-0.5-macos-arm64 mygame.nds --theme soulsilver
 ```
 
 The theme is chosen for you from the game — HeartGold or SoulSilver — and you can pick a
@@ -66,6 +66,11 @@ to resize it. Changes to the rendering take effect when you resume.
   their 4:3 framing. Touch input stays in the central DS area.
 - **Fullscreen** switches the same window to borderless desktop fullscreen.
   Switch it off to return to the window.
+
+On **Volume**, press **Left** to turn the game down or **Right** to turn it up.
+Three waves mean 100%, two mean 50% and one means 25%.
+An X means mute. A and Enter leave the volume unchanged. The
+setting applies when you resume and is saved in `settings.json` across slots.
 
 **RESET** asks before rebooting the game with your current save slot.
 **Cancel** is selected by default. **EXIT** closes the player immediately.
@@ -176,32 +181,62 @@ the screen back to the world by itself.
 | Field binary questions | the world, with `Yes / No` or `Oui / Non` beside the question |
 | Field lists | the world: shops and the PC drawn on it, other NPC lists in the game's own top-screen window |
 | Pokégear, main menu, trainer card, options | their UI |
+| PC mailbox | the list, then the letter while reading, then the list again |
+| Pokégear phone | speech during calls, reply choices when available, contacts after hangup |
 | Name entry | the keyboard |
 | New game — Oak's speech | his text, with his questions answered beside it (below) |
+| Egg hatching | nickname choices beside the question. Use Up/Down, A to confirm or B for No |
+| Certificates | the full certificate stays in place. Press A or B after a second to close |
+| Credits | names by default. L + R switches to the walking trainers and back. The selected view stays until the finale |
 | Flying | the flight animation, from the moment you confirm the destination |
 | Dig, Escape Rope, Teleport | the world, not the menu you set off from |
 | Evolution, and any move it teaches | the Pokémon, the narration and compact `Yes / No` choices |
+
+**Select** (Right Shift in the standalone player) swaps the following views.
+Press it again to return. L + R still works.
+
+| Where | Second view |
+|---|---|
+| Trainer card | badge case. Left and Right still turn the card |
+| Voltorb Flip | level and coin totals |
+| Pal Pad, while viewing a friend | trainer details. Closing returns to the roster |
+| Apricorn Box | descriptions |
+| Ruins of Alph puzzle | reference picture |
+| Dowsing Machine | radar. Walking or pressing A, X, Y or Start brings the field back |
+
+The shortcut changes the view only. Moving puzzle tiles, scanning with the
+radar and signing the Trainer card still require touch.
 
 **In battle**, the scene stays up while you choose. The commands are drawn onto it:
 
 | what is happening | on top |
 |---|---|
 | a turn is resolving | the battle scene |
-| `Que doit faire …?` appears | the scene, with `ATTAQUE / SAC / FUITE / POKéMON` on it |
+| `Que doit faire …?` appears | the scene, with `ATTAQUE / SAC / POKéMON / FUITE` on it |
 | you move the **D-pad** | the scene; the highlight moves with you |
 | a yes/no question is asked | the scene, with a small `Oui / Non` box |
 | you pick `ATTAQUE` | the move list |
 | you pick `SAC` or `POKéMON` | the bag or the party |
 | you confirm a move | the scene, immediately |
 
-The commands sit in the right-hand end of the message window, which is otherwise empty —
-`ATTAQUE` across the top, then `SAC`, `FUITE` and `POKéMON` along the bottom. That is the
-arrangement the game's own cursor moves through, so the highlight tracks the D-pad
-exactly; it starts on `ATTAQUE` because the game's cursor does.
+In **v0.5**, the first press works as soon as the game accepts commands.
+Press **A** to choose the highlighted command. From **Fight**, press **Right**
+for Bag or **Down** for Pokémon. Either path takes two presses to reach Run.
+The cursor stops at the edges and remembers each battler's choice.
 
-There is no timing anywhere in this. Nothing steps aside after a delay, and no press
-moves the screen out from under you — the screen changes when, and only when, you have
-picked something the game draws on the touch screen.
+```
+FIGHT     BAG
+POKéMON   RUN
+```
+
+The second battler in a double battle gets Cancel in place of Run. The Safari
+Zone and Bug Contest use the same grid with their own commands. Pal Park and
+the first rival battle keep their smaller menus.
+
+If the patcher cannot verify the game's input routines or fit the translated
+labels, the patch log reports `keeping retail layout`. Fight then spans the
+top row, with Bag, Run and Pokémon below. The first press may activate the
+cursor on these builds.
 
 **Binary questions in the overworld** stay on the world too. When Nurse Joy asks whether
 to heal your Pokémon, `Oui / Non` or `Yes / No` appears at the right-hand end of her
@@ -229,7 +264,7 @@ up and down wrap **within a column**, and left and right jump between them. A si
 would have looked like the D-pad was broken, since DOWN only ever reaches four entries.
 
 Entries you have not earned yet leave their slot **empty**, exactly as they do on the touch
-screen — early in the game `SAC` sits alone in the left column with `DRESSEUR`, `SAUVER` and
+screen — early in the game `SAC` sits alone in the left column with your name, `SAUVER` and
 `OPTIONS` down the right, and `POKéDEX`, `POKéMON` and `POKéMATOS` appear in their own
 places as you unlock them. The list never shuffles.
 
@@ -238,9 +273,9 @@ places as you unlock them. The list never shuffles.
 it. The ball counts and the contest Pokémon that the touch screen shows beside it are not
 drawn; they are not choices.
 
-One difference from the touch screen: the trainer-card row reads `DRESSEUR` rather than
-your name. The game fills that in at runtime from a placeholder, and the labels here are
-rasterised when you patch, long before there is a save file to read it from.
+The Trainer card row uses your name from the game's live menu. If the name
+does not fit or the menu is still loading, it shows the localized Trainer
+label (such as `DRESSEUR`) instead.
 
 **Shops and the PC** draw their menus in the top-right corner instead of taking the screen:
 

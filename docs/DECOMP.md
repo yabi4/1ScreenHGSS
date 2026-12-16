@@ -155,6 +155,7 @@ pret labels this region of `BattleInput` with offsets that are `0x20` to `0x28` 
 | `OAK_PRINT_STATE_OFF` | `+0x104` | `printDialogMsgState` | confirmed |
 | `OAK_STRING_OFF` | `+0x110` | `string` | confirmed |
 | `OAK_BLINK_OFF` | `+0x114` | `paletteBlink` | **new** |
+| `OAK_MENU_OFF` + 2 and + 6 | `+0x162`, `+0x166` | `menuData.inPadMode`, `.pressDelay` | confirmed in overlay 53. Enable pad mode when a two-choice prompt appears and no press animation is running. |
 | `OAK_NUMOPTS_OFF`, `OAK_CURSOR_OFF` | `+0x161`, `+0x163` | `menuData.numOptions`, `.cursorPos` | confirmed |
 | `BLINK_BYTES_OFF` | `PaletteBlink+0x4C` | `screen`, `palette`, `state`, `timer` | **new**; state 0 RESTART, 1 RUN, 2 PAUSE, 3 END |
 | `BLINK_APPLY_MAIN_BG` | `0x020165A5` | `PaletteBlink_LoadMainBgPltt` | pret `sub_020165A4`, the `apply` for a top-screen hardware blink |
