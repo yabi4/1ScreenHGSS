@@ -2192,6 +2192,29 @@ def test_oak_monologue_text_is_not_painted_over():
         assert h.read(r, 96) == bytes([0x11]) * 96, hex(r)
 
 
+def test_oak_two_choice_menus_start_in_pad_mode():
+    h = Hook()
+    data, _ = oak(h)
+    gsys = h.alloc(0x80)
+    h.w32(h.var("cfg_app_callback"), gsys)
+    manager = h.alloc(0x40)
+    h.w32(manager + 0x14 + 8, data)
+    orig = 0x02000151
+    h.w32(h.var("cfg_oak_exec_orig"), orig)
+    h.stub(orig, lambda *_: 0)
+    for state, count, cursor, delay, owned, expected in (
+            (65, 2, 0, 0, True, 1), (65, 2, 1, 0, True, 1),
+            (69, 2, 0, 0, True, 1), (98, 2, 0, 0, True, 1),
+            (64, 2, 0, 0, True, 0), (2, 3, 0, 0, True, 0),
+            (69, 2, 1, 1, True, 0), (98, 2, 0, 0, False, 0),
+            (65, 3, 0, 0, True, 0), (69, 2, 2, 0, True, 0)):
+        h.w32(gsys + 4, data if owned else 0)
+        h.w32(data + OAK_STATE, state)
+        h.write(data + 0x161, bytes([count, 0, cursor, 0, 16, delay]))
+        h.call("OneScreen_OakExec", manager, manager + 0x14)
+        assert h.read(data + 0x161, 6) == bytes([count, expected, cursor, 0, 16, delay])
+
+
 def test_oak_exec_pauses_the_blink_for_its_prompts():
     h = Hook()
     blank_blob(h)

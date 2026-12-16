@@ -2,6 +2,8 @@
 
 ## `v0.5-beta`
 
+- Professor Oak's gender choice and both confirmation prompts respond to
+  the first button press (payload v40).
 - Field Yes/No questions no longer flash the lower-screen icon while the
   game prepares the choices. The text and input timing stay the same (payload v39).
 - Battle commands use a 2×2 grid in both outputs. The cursor responds to

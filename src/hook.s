@@ -908,7 +908,7 @@ EVOLUTION_TASK_ORIG     = 0x02075D09 @ sub_02075D08, Thumb
     .global OneScreen_Signature
 OneScreen_Signature:
     .ascii  "1SGS"
-    .word   0x00000027          @ payload version
+    .word   0x00000028          @ payload version
 
 @ Filled in by the patcher from the ROM being patched. Defaults are French, so
 @ an unconfigured payload still works there. Keep the field order in step with
@@ -3171,6 +3171,18 @@ OneScreen_OakExec:
     ldrb    r1, [r4, r1]
     cmp     r1, #1
     bhi     67f
+
+    @ The highlight is already visible. Enable the native pad handler before
+    @ its first poll so the first new key moves or confirms the shown choice.
+    @ Leave inPadMode alone during a pending press animation (pressDelay).
+    ldr     r2, =OAK_MENU_OFF
+    adds    r2, r4, r2
+    ldrb    r3, [r2, #6]            @ menuData.pressDelay
+    cmp     r3, #0
+    bne     .Loak_show_choice
+    movs    r3, #1
+    strb    r3, [r2, #2]            @ menuData.inPadMode
+.Loak_show_choice:
     pop     {r0, r2}
     adds    r0, r0, r1
     bl      OneScreen_OakDraw
