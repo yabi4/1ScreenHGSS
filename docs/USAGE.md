@@ -28,7 +28,7 @@ Security (or run `xattr -dr com.apple.quarantine 1ScreenHGSS-<version>.app`). Th
 command-line build. The command line takes exactly the arguments `patch.py` does, below:
 
 ```bash
-./1screenhgss-cli-0.4-macos-arm64 mygame.nds --theme soulsilver
+./1screenhgss-cli-0.5-macos-arm64 mygame.nds --theme soulsilver
 ```
 
 The theme is chosen for you from the game — HeartGold or SoulSilver — and you can pick a
@@ -66,6 +66,11 @@ to resize it. Changes to the rendering take effect when you resume.
   their 4:3 framing. Touch input stays in the central DS area.
 - **Fullscreen** switches the same window to borderless desktop fullscreen.
   Switch it off to return to the window.
+
+On **Volume**, press **Left** to turn the game down or **Right** to turn it up.
+Three waves mean 100%, two mean 75%, one means 50%, and the speaker alone
+means 25%. An X means mute. A and Enter leave the volume unchanged. The
+setting applies when you resume and is saved in `settings.json` across slots.
 
 **RESET** asks before rebooting the game with your current save slot.
 **Cancel** is selected by default. **EXIT** closes the player immediately.
@@ -214,7 +219,7 @@ radar and signing the Trainer card still require touch.
 | you pick `SAC` or `POKéMON` | the bag or the party |
 | you confirm a move | the scene, immediately |
 
-In **v0.5 beta**, the first press works as soon as the game accepts commands.
+In **v0.5**, the first press works as soon as the game accepts commands.
 Press **A** to choose the highlighted command. From **Fight**, press **Right**
 for Bag or **Down** for Pokémon. Either path takes two presses to reach Run.
 The cursor stops at the edges and remembers each battler's choice.

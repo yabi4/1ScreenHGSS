@@ -1,6 +1,10 @@
 # Changelog
 
-## `v0.5-beta`
+## `v0.5`
+
+- Standalone adds Volume between Graphics and My Save. Left and Right
+  change it in 25% steps from mute to full volume. The player remembers
+  the setting across restarts.
 
 - The PC mailbox shows the open letter until you close it. Pokégear calls
   switch between speech and reply choices and return to contacts on hangup.

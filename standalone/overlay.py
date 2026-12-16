@@ -28,6 +28,25 @@ def cartridge_font(rom):
     return labels.Font(labels._narc_files(rom[lo:hi])[labels.FONT_FILE])
 
 
+def draw_volume(panel, x, y, volume, selected):
+    # Pixel-aligned speaker outline, with room for three waves or a mute X.
+    ink = 'white' if selected else 'black'
+    def line(points):
+        pg.draw.lines(panel, ink, False, [(x + i, y + j) for i, j in points])
+
+    line([(0, 5), (5, 5), (10, 1), (11, 1), (11, 15), (10, 15),
+          (5, 11), (0, 11), (0, 5)])
+    if volume == 0:
+        line([(14, 5), (20, 11)])
+        line([(14, 11), (20, 5)])
+    for wave in range(volume // 25 - 1):
+        start = 13 + 2 * wave
+        top = 5 - 2 * wave
+        edge = start + 1 + wave
+        line([(start, top), (edge, top + wave + 1),
+              (edge, 15 - top - wave), (start, 16 - top)])
+
+
 class Overlay:
     def __init__(self, rom):
         self.font = cartridge_font(rom)
@@ -49,7 +68,7 @@ class Overlay:
         rows = menu.rows()
         first = max(0, min(menu.index - 2, len(rows) - 5))
         visible = rows[first:first + 5]
-        width = {'Options': 112, 'Graphics': 186, 'Select': 208, 'New': 208, 'RESET': 208}.get(menu.page, 120)
+        width = {'Options': 128, 'Graphics': 186, 'Select': 208, 'New': 208, 'RESET': 208}.get(menu.page, 120)
         top = 62 if menu.page in ('New', 'RESET') else 28
         height = top + 19 * max(1, len(visible)) + 28
         panel = pg.Surface((width + 3, height + 3), pg.SRCALPHA)
@@ -92,10 +111,16 @@ class Overlay:
             if selected:
                 pg.draw.rect(panel, 'black', (8, y, width - 16, 18), border_radius=2)
                 text('▶', 11, y + 1, True)
+            if menu.page == 'Options' and name == 'Volume':
+                draw_volume(panel, width - 35, y, menu.storage.volume, selected)
+                text(name, 23, y + 1, selected)
+                continue
             value_width = sum(self.glyph(ch, selected).get_width() for ch in value)
             text(name, 23, y + 1, selected, limit=width - 42 - value_width)
             text(value, width - 13, y + 1, selected, right=True)
-        text('← → Change' if menu.page == 'Graphics' else 'A OK', 12, height - 23)
+        adjust = menu.page == 'Graphics' or (
+            menu.page == 'Options' and rows[menu.index][0] == 'Volume')
+        text('← → Change' if adjust else 'A OK', 12, height - 23)
         text('B Back', width - 12, height - 23, right=True)
         return panel
 

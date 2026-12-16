@@ -1,11 +1,11 @@
 # 1ScreenHGSS
 
-Play **Pokémon HeartGold or SoulSilver** on a single screen. With **v0.5 beta** you
+Play **Pokémon HeartGold or SoulSilver** on a single screen. With **v0.5** you
 can turn your own cartridge dump into a portable desktop game or a patched
 `.nds` for your emulator.
 
 [Download the patcher](https://github.com/yabi4/1ScreenHGSS/releases/latest) ·
-[Setup and controls](docs/USAGE.md) · [What's new in v0.4](docs/release-notes/v0.4.md)
+[Setup and controls](docs/USAGE.md) · [What's new in v0.5](docs/release-notes/v0.5.md)
 
 ![SoulSilver in Standalone at 1920 × 1080, with the Mt. Silver cave entrance visible to the left of the Pokémon Center](docs/img/standalone-widescreen.png)
 
@@ -33,11 +33,12 @@ freezes behind a centered black-and-white menu drawn in the cartridge font.
 Use the arrows or D-pad to move, **Enter** or **A** to choose, and **Esc** or
 **B** to go back.
 
-<img src="docs/img/standalone-menu.png" width="640" alt="Standalone pause menu over Mt. Silver with Graphics, My Save, RESET and EXIT">
+<img src="docs/img/standalone-volume.png" width="512" alt="Standalone pause menu over Mt. Silver with Graphics, Volume, My Save, RESET and EXIT">
 
 | Menu | What it does |
 |---|---|
 | **Graphics** | On **Resolution**, press Left to lower or Right to raise the 3D rendering resolution, from **Original** (256 × 192 in 4:3) to the modes your display supports. Toggle **Widescreen** and **Fullscreen** independently. |
+| **Volume** | Press Left or Right to change the sound in 25% steps. The speaker shows three waves at full volume and an X when muted. |
 | **My Save** | **New** asks before restarting in a fresh slot. **Select** switches to a save in `saves/` and remembers it for next time. Import a 512 KiB `.sav` by copying it into that folder. |
 | **RESET** | Restart the game with the current save. The confirmation opens on **Cancel**. |
 | **EXIT** | Close the game immediately. Save in-game first to keep your progress. |
@@ -82,13 +83,20 @@ FIGHT / BAG / POKéMON / RUN without the patcher knowing which is which.
 | Field binary questions | the world, with **Yes / No** drawn in the dialogue window |
 | Field lists | the world, with the game's **own top-screen list** on it — fossil revival, the apricorn juice stand and most one-off NPC choices |
 | Overworld menu (**X**) | the world, with the menu **drawn on it**; **B** closes it |
+| PC mailbox | the open letter while reading, then the mailbox list |
+| Pokégear calls | dialogue and reply choices as the call progresses |
+| Egg hatching | nickname choices beside the question |
 | Name entry | the keyboard |
 | New game | Oak's speech, with his questions answered on his own screen |
 | Flying, Dig, Escape Rope | the animation, from the moment you confirm |
 | Evolution | the Pokémon, its move-learning text, and compact **Yes / No** choices |
 | **Battles** | the scene, with the commands drawn on it - the Safari Zone's, the Bug Contest's and Pal Park's too; the screen only moves once you choose |
 
-The **v0.5 beta** battle menu puts **Fight and Bag** above **Pokémon and Run**.
+Press **Select** for the badge case on the Trainer card, coin totals in
+Voltorb Flip, friend details in the Pal Pad, Apricorn descriptions, the Alph
+reference picture or the Dowsing Machine radar. Press it again to go back.
+
+The **v0.5** battle menu puts **Fight and Bag** above **Pokémon and Run**.
 The first press moves or confirms the highlight. From Fight, Right goes to Bag
 and Down goes to Pokémon. The [controls guide](docs/USAGE.md) describes the
 fallback for ROMs whose input code or labels do not match.
@@ -118,7 +126,8 @@ The overworld menu works the same way: **X** draws it in the top-right corner of
 instead of taking the screen, laid out two columns by four because that is the grid the
 game's own cursor walks. In the Safari Zone, the Bug Contest, Pal Park and the Union Room
 it is drawn in each one's own arrangement, as the touch screen shows it. Picking an entry
-opens it on the top screen exactly as before.
+opens it on the top screen exactly as before. The Trainer card row uses your
+name when it fits and the localized Trainer label otherwise.
 
 **Shops and the PC** are drawn the same way — the clerk's `ACHETER / VENDRE / QUITTER`, and
 all three of the PC's menus including its 2×3 storage grid. These are the same object

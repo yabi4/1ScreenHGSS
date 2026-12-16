@@ -87,10 +87,10 @@ def audio_output():
         return None
 
 
-def play_audio(channel, samples):
+def play_audio(channel, samples, volume=100):
     # Queue about two emulated frames at a time. Keep the next buffer ready
     # across display jitter without letting delayed sound pile up.
-    if channel is None:
+    if channel is None or volume == 0:
         samples.clear()
         return
     chunk = 4 * 1536  # stereo PCM, two bytes per channel
@@ -102,7 +102,9 @@ def play_audio(channel, samples):
         # Recover a stalled mixer without replaying a backlog.
         channel.stop()
         del samples[:-chunk]
-    channel.queue(pg.mixer.Sound(buffer=bytes(samples)))
+    sound = pg.mixer.Sound(buffer=bytes(samples))
+    sound.set_volume(volume / 100)
+    channel.queue(sound)
     samples.clear()
 
 
@@ -208,6 +210,8 @@ def play(core, storage):
                 break
             if change == 'display':
                 apply_display(window, storage, was_fullscreen)
+            elif change == 'volume':
+                storage.persist()
             elif change in ('switch', 'new', 'reset'):
                 restart(core, storage, menu, change)
 
@@ -239,7 +243,7 @@ def play(core, storage):
                 paused_frame = pause_view = None
                 view = viewport(storage, screen.get_rect())
                 core.run(buttons, pointer(view[0]), view[2])
-                play_audio(channel, core.audio)
+                play_audio(channel, core.audio, storage.volume)
                 if time.monotonic() - saved >= 1:
                     storage.flush(core.snapshot())
                     saved = time.monotonic()

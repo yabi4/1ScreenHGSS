@@ -45,6 +45,47 @@ class PortableTest(unittest.TestCase):
         Menu(loaded, [(1280, 800)])
         self.assertEqual(loaded.resolution, ORIGINAL)
 
+    def test_volume_steps_and_navigation(self):
+        menu = self.menu
+        menu.press('menu')
+        menu.press('down')
+        self.assertEqual(self.storage.volume, 100)
+        self.assertIsNone(menu.press('right'))
+        for key, levels in [('left', (75, 50, 25, 0)), ('right', (25, 50, 75, 100))]:
+            for level in levels:
+                self.assertEqual(menu.press(key), 'volume')
+                self.assertIsNone(menu.press('accept'))
+                self.assertEqual((menu.page, menu.index), ('Options', 1))
+                self.storage.persist()
+                self.assertEqual(Storage(self.folder).volume, level)
+            self.assertIsNone(menu.press(key))
+        menu.press('down')
+        menu.press('accept')
+        self.assertEqual(menu.page, 'My Save')
+        menu.press('back')
+        self.assertEqual((menu.page, menu.index), ('Options', 2))
+
+    def test_invalid_volume_falls_back_to_full(self):
+        for value in (False, None, 30, -25, 125, '50'):
+            self.storage.file.write_text(json.dumps({'volume': value}))
+            self.assertEqual(Storage(self.folder).volume, 100)
+
+    def test_audio_volume_and_mute(self):
+        from standalone import game
+        from unittest.mock import Mock
+        channel = Mock()
+        channel.get_queue.return_value = None
+        with patch.object(game.pg.mixer, 'Sound') as sound:
+            samples = bytearray(8192)
+            game.play_audio(channel, samples, 0)
+            self.assertFalse(samples)
+            sound.assert_not_called()
+            channel.queue.assert_not_called()
+            for volume in (25, 50, 75, 100):
+                game.play_audio(channel, bytearray(8192), volume)
+                sound.return_value.set_volume.assert_called_with(volume / 100)
+                channel.queue.assert_called_with(sound.return_value)
+
     def test_menu_is_centered(self):
         from standalone.game import Overlay, pg
         overlay = Overlay.__new__(Overlay)
@@ -135,18 +176,18 @@ class PortableTest(unittest.TestCase):
         from unittest.mock import Mock, call
         menu, s = self.menu, self.storage
         menu.press('menu')
-        self.assertEqual([name for name, _ in menu.rows()], ['Graphics', 'My Save', 'RESET', 'EXIT'])
+        self.assertEqual([name for name, _ in menu.rows()], ['Graphics', 'Volume', 'My Save', 'RESET', 'EXIT'])
         core = Mock()
         data = b'r' * SAVE_BYTES
         core.snapshot.return_value = data
-        for key in ('down', 'down'):
+        for key in ('down', 'down', 'down'):
             menu.press(key)
         for cancel in ('accept', 'back'):
             self.assertIsNone(menu.press('accept'))
             self.assertEqual((menu.page, menu.index), ('RESET', 0))
             self.assertEqual(menu.rows()[0][0], 'Cancel')
             self.assertIsNone(menu.press(cancel))
-            self.assertEqual((menu.page, menu.index), ('Options', 2))
+            self.assertEqual((menu.page, menu.index), ('Options', 3))
         menu.press('accept')
         menu.press('down')
         action = menu.press('accept')
@@ -172,7 +213,7 @@ class PortableTest(unittest.TestCase):
     def test_confirmation_and_switch(self):
         s = self.storage
         menu = self.menu
-        for key in ('menu', 'down', 'accept', 'accept', 'accept'):
+        for key in ('menu', 'down', 'down', 'accept', 'accept', 'accept'):
             menu.press(key)
         self.assertEqual(menu.page, 'My Save')
         self.assertEqual(s.names(), ['Save 01.sav'])

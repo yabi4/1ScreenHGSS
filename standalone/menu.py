@@ -1,6 +1,6 @@
 """Controller-friendly pause menu. Each entry is a label and an optional value."""
 
-from standalone.storage import ORIGINAL
+from standalone.storage import ORIGINAL, VOLUMES
 
 
 def size_label(size):
@@ -28,7 +28,8 @@ class Menu:
 
     def rows(self):
         if self.page == 'Options':
-            return [('Graphics', '>'), ('My Save', '>'), ('RESET', ''), ('EXIT', '')]
+            return [('Graphics', '>'), ('Volume', ''), ('My Save', '>'),
+                    ('RESET', ''), ('EXIT', '')]
         if self.page == 'Graphics':
             s = self.storage
             return [('Resolution', size_label(s.resolution)),
@@ -51,8 +52,8 @@ class Menu:
             return
         if button == 'back':
             parent = {'Options': (None,), 'Graphics': ('Options',),
-                      'My Save': ('Options', 1), 'New': ('My Save',),
-                      'Select': ('My Save', 1), 'RESET': ('Options', 2)}
+                      'My Save': ('Options', 2), 'New': ('My Save',),
+                      'Select': ('My Save', 1), 'RESET': ('Options', 3)}
             self.open(*parent[self.page])
             return
         rows = self.rows()
@@ -60,6 +61,12 @@ class Menu:
             return
         if button in ('up', 'down'):
             self.index = (self.index + (1 if button == 'down' else -1)) % len(rows)
+        elif self.page == 'Options' and rows[self.index][0] == 'Volume':
+            if button in ('left', 'right'):
+                i = VOLUMES.index(self.storage.volume) + (-1 if button == 'left' else 1)
+                if 0 <= i < len(VOLUMES):
+                    self.storage.volume = VOLUMES[i]
+                    return 'volume'
         elif self.page == 'Graphics' and button in ('accept', 'left', 'right'):
             s = self.storage
             if self.index == 0:
