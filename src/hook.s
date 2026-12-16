@@ -168,8 +168,8 @@ BSTATE_BATTLE_MAIN = 9          @ Battle_Run's state while BattleSystem lives
 @ when BattleInput.cancelShown says so, for a double's second battler. So
 @ OneScreen_BattleImage reads the type for all eight 3x2 ids rather than
 @ trusting the id. 11 is the move list and 12 target select. 0 is
-@ BATTLE_MENU_0, the blank menu that is up while the intro text plays and while
-@ the turn runs; -1 (NONE) only exists inside the game's own menu change.
+@ BATTLE_MENU_0, the blank menu during the intro. The previous menu id can
+@ survive the turn until the next command menu is installed.
 BATTLE_MENU_ROOT_LO = 1
 BATTLE_MENU_ROOT_HI = 4
 BATTLE_MENU_RIVAL_LO = 5
@@ -178,6 +178,7 @@ BATTLE_MENU_SAFARI_LO = 7
 BATTLE_MENU_SAFARI_HI = 8
 BATTLE_MENU_PARK_LO = 9
 BATTLE_MENU_PARK_HI = 10
+BATTLE_MENU_MOVES = 11
 BATTLE_MENU_BUG_LO = 19
 BATTLE_MENU_BUG_HI = 20
 BS_BATTLE_TYPE_OFF = 0x2C       @ BattleSystem.battleType
@@ -907,7 +908,7 @@ EVOLUTION_TASK_ORIG     = 0x02075D09 @ sub_02075D08, Thumb
     .global OneScreen_Signature
 OneScreen_Signature:
     .ascii  "1SGS"
-    .word   0x00000024          @ payload version
+    .word   0x00000025          @ payload version
 
 @ Filled in by the patcher from the ROM being patched. Defaults are French, so
 @ an unconfigured payload still works there. Keep the field order in step with
@@ -1379,8 +1380,19 @@ OneScreen_AutoBattle:
     beq     27f
     str     r5, [r0]
     ldr     r0, =bt_manual
-    movs    r1, #0
-    str     r1, [r0]
+    movs    r2, #0
+    str     r2, [r0]
+
+    @ After damage, overlay 10 can still report last turn's move list on
+    @ the first poll after ResetBattleUi. The game installs the root
+    @ menu later that frame. Remember the id but treat it as blank once,
+    @ so a persistent move list swaps on the next poll. Fight from the
+    @ root menu and the bag/party overlay still take effect immediately.
+    cmp     r1, #NO_STATE
+    bne     27f
+    cmp     r5, #BATTLE_MENU_MOVES
+    bne     27f
+    movs    r5, #0
 27: ldr     r0, =bt_manual
     ldr     r0, [r0]
     cmp     r0, #0
@@ -2015,6 +2027,7 @@ OneScreen_ResetBattleUi:
     mvns    r1, r1
     ldr     r0, =bt_drawn
     str     r1, [r0]
+    movs    r1, #NO_STATE           @ distinct from the game's signed menu id -1
     ldr     r0, =bt_menu_last
     str     r1, [r0]
     movs    r1, #0

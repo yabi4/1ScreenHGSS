@@ -31,3 +31,8 @@ venv/
 .idea/
 Thumbs.db
 .DS_Store
+
+# Local testing inputs and portable games
+rom-ONLYFORTESTING/
+*-1screen/
+*.AppImage

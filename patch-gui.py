@@ -27,6 +27,7 @@ def asset(name):
     base = pathlib.Path(getattr(sys, "_MEIPASS", pathlib.Path(__file__).resolve().parent))
     return base / "assets" / name
 
+from standalone import package  # noqa: E402
 from onescreen import __version__, themes  # noqa: E402
 from onescreen import rom as onescreen_rom  # noqa: E402
 
@@ -106,12 +107,18 @@ class App:
                             command=self.theme_chosen).grid(
                 row=2 + i, column=0, sticky="w", padx=(8, 0))
 
+        ttk.Label(frame, text="Output").grid(row=5, column=0, sticky="w", pady=(8, 0))
+        self.output = tk.StringVar(value="Rom hack")
+        for i, label in enumerate(("Rom hack", "Standalone")):
+            ttk.Radiobutton(frame, text=label, value=label, variable=self.output).grid(
+                row=6 + i, column=0, sticky="w", padx=(8, 0))
+
         self.button = ttk.Button(frame, text="Patch", command=self.start)
-        self.button.grid(row=5, column=0, pady=(12, 4))
+        self.button.grid(row=8, column=0, pady=(12, 4))
 
         self.status = ttk.Label(frame, text="No ROM chosen.", wraplength=250,
                                 justify="center")
-        self.status.grid(row=6, column=0)
+        self.status.grid(row=9, column=0)
         self.bar = ttk.Progressbar(frame, mode="indeterminate", length=250)
 
         self.root.after(80, self.drain)
@@ -186,24 +193,28 @@ class App:
         if self.rom is None:
             self.say("Choose a ROM first.")
             return
-        out = self.rom.with_name(self.rom.stem + "-1screen.nds")
+        standalone = self.output.get() == "Standalone"
+        out = self.rom.with_name(self.rom.stem + ("-1screen" if standalone else "-1screen.nds"))
         if out.resolve() == self.rom.resolve():
             self.say("That name is already taken by the source ROM.")
             return
         self.busy = True
         self.button.state(["disabled"])
-        self.bar.grid(row=7, column=0, pady=(8, 0))
+        self.bar.grid(row=10, column=0, pady=(8, 0))
         self.bar.start(12)
         self.say("Patching...")
         threading.Thread(target=self.work,
-                         args=(self.rom, out, self.theme.get()),
+                         args=(self.rom, out, self.theme.get(), standalone),
                          daemon=True).start()
 
-    def work(self, src, dst, theme):
+    def work(self, src, dst, theme, standalone):
         try:
             data = src.read_bytes()
             out = onescreen_rom.patch(data, log=lambda *_a: None, theme=theme)
-            dst.write_bytes(out)
+            if standalone:
+                package.build(dst, out)
+            else:
+                dst.write_bytes(out)
         except BaseException as exc:            # noqa: BLE001
             # BaseException on purpose: rom.patch raises SystemExit for a ROM it
             # does not recognise, and `except Exception` would let that kill this

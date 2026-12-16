@@ -1,16 +1,58 @@
 # 1ScreenHGSS
 
-Play **Pokémon HeartGold / SoulSilver** on a single screen.
+Play **Pokémon HeartGold or SoulSilver** on a single screen. With **v0.4** you
+can turn your own cartridge dump into a portable desktop game or a patched
+`.nds` for your emulator.
+
+[Download the patcher](https://github.com/yabi4/1ScreenHGSS/releases/latest) ·
+[Setup and controls](docs/USAGE.md) · [What's new in v0.4](docs/release-notes/v0.4.md)
+
+![SoulSilver in Standalone at 1920 × 1080, with the Mt. Silver cave entrance visible to the left of the Pokémon Center](docs/img/standalone-widescreen.png)
+
+*SoulSilver at Mt. Silver, captured in Standalone at 1920 × 1080. Widescreen
+reveals more of the overworld on both sides while keeping the original proportions.*
+
+## Choose your output
+
+Open the patcher for your system, drop your own `.nds` file onto the window,
+choose an output and press **Patch**. The original stays untouched.
+
+| Output | What you get |
+|---|---|
+| **Rom hack** (default) | A patched `.nds`. Open it in your emulator and show only the top screen. |
+| **Standalone** | A game folder containing a Windows `.exe`, macOS `.app` or Linux `.AppImage` for the system running the patcher, plus `saves/` and `settings.json`. |
+
+## Standalone
+
+Open the game directly. Its built-in [FullDex version of melonDS](docs/STANDALONE.md)
+needs no separate installation or setup. Keep the folder together when you move
+it. The generated game contains your cartridge dump, so keep it private.
+
+Press **F10** or **L + Start** on a controller to pause or resume. The game
+freezes behind a centered black-and-white menu drawn in the cartridge font.
+Use the arrows or D-pad to move, **Enter** or **A** to choose, and **Esc** or
+**B** to go back.
+
+<img src="docs/img/standalone-menu.png" width="640" alt="Standalone pause menu over Mt. Silver with Graphics, My Save, RESET and EXIT">
+
+| Menu | What it does |
+|---|---|
+| **Graphics** | On **Resolution**, press Left to lower or Right to raise the 3D rendering resolution, from **Original** (256 × 192 in 4:3) to the modes your display supports. Toggle **Widescreen** and **Fullscreen** independently. |
+| **My Save** | **New** asks before restarting in a fresh slot. **Select** switches to a save in `saves/` and remembers it for next time. Import a 512 KiB `.sav` by copying it into that folder. |
+| **RESET** | Restart the game with the current save. The confirmation opens on **Cancel**. |
+| **EXIT** | Close the game immediately. Save in-game first to keep your progress. |
+
+Resolution changes the detail of the 3D scene while the window stays open.
+Sprites and 2D menus keep their original detail. For a view like the one above,
+use a 16:9 window, choose **1920 × 1080** and turn **Widescreen** on.
+See the [full control and save guide](docs/USAGE.md#standalone).
+
+## How the single-screen patch works
 
 ![The overworld menu drawn onto the world, in the HeartGold theme](docs/img/menu.png)
 
-*The top screen on its own. The menu is **drawn onto the world**, in the game's own words
-and font — nothing is swapped in from the touch screen — and takes its colours from the
-theme you choose when patching.*
-
-> **v0.3** — play-tested on French SoulSilver. v0.2b was played start to finish on French
-> SoulSilver and HeartGold, and play-tested on US HeartGold. A few of v0.3's new screens
-> have not been played yet. See [Compatibility](#compatibility) and [Status](#status).
+*Press X for the game's own menu. Its labels use the language of your cartridge
+and its colours follow the theme you chose when patching.*
 
 The DS puts half of HGSS on the touch screen — the bag, the party, the Pokédex, and
 critically the battle command menu. That makes the game awkward on a handheld like the
@@ -127,12 +169,9 @@ your game, and you can override it; `patch.py` uses `classic` unless you pass `-
 
 ## Use
 
-**Windows, macOS, Linux:** download the patcher for your system, drop your ROM on the window
-and press Patch. Nothing to install - it picks the theme to match your game, and you can
-override it. Each system also has a command-line version that takes the same arguments as
-`patch.py`. See [docs/USAGE.md](docs/USAGE.md#the-easy-way) for which file is which.
-
-**From source:**
+The [download guide](docs/USAGE.md#the-easy-way) lists the patcher and command-line
+files for each platform. The packaged CLI accepts the same options as `patch.py`.
+To create a Rom hack from source, run
 
 ```bash
 python patch.py "Pokemon - Version Argent SoulSilver.nds" --theme heartgold
@@ -141,9 +180,9 @@ python patch.py "Pokemon - Version Argent SoulSilver.nds" --theme heartgold
 That writes `Pokemon - Version Argent SoulSilver-1screen.nds` next to it. Your original
 file is never modified.
 
-Then in your emulator show only the top screen — in melonDS,
-`Config → Screen sizing → Top only`. Full setup notes and the complete control list are in
-**[docs/USAGE.md](docs/USAGE.md)**.
+In melonDS, choose `Config → Screen sizing → Top only`. For Standalone,
+add `--standalone` to the command after [building the player template](docs/DEVELOPMENT.md#standalone-builds).
+The downloadable patchers already include the player.
 
 Save files are ordinary battery saves and work on the unpatched ROM too, so you can move
 between the two freely.
@@ -171,6 +210,11 @@ If you try another language, please open an issue either way.
 Diamond/Pearl/Platinum are **not** supported — different code, different overlays.
 
 ## Status
+
+**v0.4** fixes the [brief flash after taking damage](https://github.com/yabi4/1ScreenHGSS/issues/5)
+in both outputs. We replayed the same battle on French SoulSilver and verified
+that the battle stays visible when the command menu returns. Standalone was
+tested on Linux and the Windows executable was checked under Wine.
 
 **v0.3 has been played on French SoulSilver** in melonDS: Oak's speech, ordinary battles,
 evolutions, the X menu, saving, shops, the PC, drink machines, the day-care, field
@@ -231,8 +275,9 @@ The whole toolchain is here: ROM unpacking, the display-site scanner, savestate 
 build and emulator-driving helpers. `patch-gui.py` is the window; `tools/build_exe.py`
 freezes it into the released Windows, macOS and Linux builds and `tools/make_icon.py` draws its icon.
 `tools/test_hook.py` runs the resident hook's routines under an ARM emulator; GitHub
-Actions rebuilds the hook and runs those tests on every push, and a `v*` tag builds the
-patcher on every system and drafts the release. See **[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)** to
+Actions rebuilds the hook and runs those tests on every push. The
+[release workflow](docs/DEVELOPMENT.md#standalone-builds) builds the patchers
+on each platform and prepares a draft for review. See **[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)** to
 get set up, **[docs/AUDIT.md](docs/AUDIT.md)** for the button-navigation audit and what
 the decomp says about the game's own screen routing, and
 **[docs/FINDINGS.md](docs/FINDINGS.md)** for the reverse-engineering
@@ -245,7 +290,10 @@ This repository contains **no game data** — no ROMs, no save files, no extract
 It is a patcher that operates on a dump you provide of a game you own. Pokémon is a
 trademark of Nintendo / Creatures / GAME FREAK, who are not affiliated with this project.
 
-Tooling is MIT licensed — see [LICENSE](LICENSE).
+The repository tooling is [MIT licensed](LICENSE). Standalone uses an embedded
+FullDex melonDS core for high-resolution 3D and a wider overworld view.
+See [player licensing and sources](docs/STANDALONE.md).
+Keep generated games private because each includes your cartridge data.
 
 ## Credits
 

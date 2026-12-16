@@ -1,0 +1,260 @@
+"""No commercial game, display, or firmware required."""
+
+import json
+import os
+import struct
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from standalone import package
+from standalone.menu import Menu
+from standalone.storage import ORIGINAL, SAVE_BYTES, Storage
+
+
+class PortableTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.folder = Path(temp.name)
+        self.storage = Storage(self.folder)
+        self.menu = Menu(self.storage, [(1920, 1080), (1280, 800), (1280, 800)])
+
+    def test_graphics(self):
+        menu = self.menu
+        menu.press('menu')
+        menu.press('accept')
+        self.assertEqual(menu.rows(), [('Resolution', 'Original'),
+                                       ('Widescreen', 'OFF'), ('Fullscreen', 'OFF')])
+        self.assertIsNone(menu.press('left'))
+        for size in [(1280, 800), (1920, 1080)]:
+            self.assertEqual(menu.press('right'), 'display')
+            self.assertEqual(self.storage.resolution, size)
+            self.assertIsNone(menu.press('accept'))
+            self.assertEqual(self.storage.resolution, size)
+        self.assertIsNone(menu.press('right'))
+        self.assertEqual(menu.press('left'), 'display')
+        self.assertEqual(self.storage.resolution, (1280, 800))
+        for key in ('right', 'down', 'accept', 'down', 'right'):
+            menu.press(key)
+        self.storage.persist()
+        loaded = Storage(self.folder)
+        self.assertTrue(loaded.widescreen and loaded.fullscreen)
+        self.assertEqual(loaded.resolution, (1920, 1080))
+        Menu(loaded, [(1280, 800)])
+        self.assertEqual(loaded.resolution, ORIGINAL)
+
+    def test_menu_is_centered(self):
+        from standalone.game import Overlay, pg
+        overlay = Overlay.__new__(Overlay)
+        panel = pg.Surface((115, 135))
+        panel.fill('white')
+        for size in ((256, 192), (951, 601), (1920, 1080)):
+            screen = pg.Surface(size)
+            with patch.object(overlay, 'panel', return_value=panel):
+                overlay.draw(screen, self.menu)
+            screen.set_colorkey('black')
+            self.assertEqual(screen.get_bounding_rect().center, screen.get_rect().center)
+
+    def test_default_audio_and_stalled_queue(self):
+        from standalone import game
+        with patch.object(game.pg.mixer, 'init') as init, patch.object(game.pg.mixer, 'Channel'), \
+             patch.object(game.pg.mixer, 'Sound') as sound:
+            channel = game.audio_output()
+            self.assertNotIn('devicename', init.call_args.kwargs)
+            samples = bytearray(32768)
+            game.play_audio(channel, samples)
+            channel.stop.assert_called_once()
+            channel.queue.assert_called_once_with(sound.return_value)
+            self.assertLess(len(sound.call_args.kwargs['buffer']), 32768)
+            self.assertFalse(samples)
+
+    def test_world_and_touch_viewports(self):
+        from standalone import game
+        bounds = game.pg.Rect(0, 0, 1920, 1080)
+        self.storage.resolution = bounds.size
+        ds, target, render = game.viewport(self.storage, bounds)
+        self.assertEqual(ds, (240, 0, 1440, 1080))
+        self.assertEqual(target, ds)
+        self.assertEqual(render, (1440, 1080))
+        self.storage.widescreen = True
+        self.assertEqual(game.viewport(self.storage, bounds), (ds, bounds, bounds.size))
+        with patch.object(game.pg.mouse, 'get_pressed', return_value=(True, False, False)), \
+             patch.object(game.pg.mouse, 'get_pos', side_effect=[(239, 540), (960, 540)]):
+            self.assertEqual(game.pointer(ds), (-1, -1))
+            self.assertEqual(game.pointer(ds), (128, 96))
+        self.storage.resolution = ORIGINAL
+        self.assertEqual(game.viewport(self.storage, bounds)[2], (341, 192))
+        for size in [(1280, 800), (1680, 1050), (1280, 720), (960, 720)]:
+            self.storage.resolution = size
+            self.assertEqual(game.viewport(self.storage, game.pg.Rect((0, 0), size))[2], size)
+
+    def test_native_layers_keep_their_aspect(self):
+        from standalone import game
+        screen = game.pg.Surface((480, 270))
+        self.storage.resolution = screen.get_size()
+        self.storage.widescreen = True
+        view = game.viewport(self.storage, screen.get_rect())
+        for size, edge in [(screen.get_size(), 'white'), (ORIGINAL, 'black')]:
+            frame = bytes([255]) * (size[0] * size[1] * 4)
+            game.present(screen, (frame, size), view)
+            self.assertEqual(screen.get_at((59, 135)), game.pg.Color(edge))
+            self.assertEqual(screen.get_at((60, 135)), game.pg.Color('white'))
+
+    def test_resolution_changes_density_only(self):
+        from standalone import game
+        bounds = game.pg.Rect(0, 0, 960, 540)
+        self.storage.widescreen = True
+        for mode, expected in [(ORIGINAL, (341, 192)), ((1280, 800), (1422, 800)),
+                               ((1920, 1080), (1920, 1080))]:
+            self.storage.resolution = mode
+            ds, target, size = game.viewport(self.storage, bounds)
+            self.assertEqual(ds, (120, 0, 720, 540))
+            self.assertEqual(target, bounds)
+            self.assertEqual(size, expected)
+
+    def test_only_fullscreen_changes_the_window(self):
+        from standalone import game
+        from unittest.mock import Mock
+        window = Mock()
+        self.storage.resolution = (1280, 800)
+        self.storage.widescreen = True
+        game.apply_display(window, self.storage, False)
+        self.assertEqual(window.mock_calls, [])
+        self.storage.fullscreen = True
+        game.apply_display(window, self.storage, False)
+        window.set_fullscreen.assert_called_once_with(desktop=True)
+        self.storage.fullscreen = False
+        game.apply_display(window, self.storage, True)
+        window.set_windowed.assert_called_once_with()
+        self.assertEqual(Storage(self.folder).resolution, (1280, 800))
+
+    def test_reset_reboots_the_current_cartridge_and_exit_quits(self):
+        from standalone import game
+        from unittest.mock import Mock, call
+        menu, s = self.menu, self.storage
+        menu.press('menu')
+        self.assertEqual([name for name, _ in menu.rows()], ['Graphics', 'My Save', 'RESET', 'EXIT'])
+        core = Mock()
+        data = b'r' * SAVE_BYTES
+        core.snapshot.return_value = data
+        for key in ('down', 'down'):
+            menu.press(key)
+        for cancel in ('accept', 'back'):
+            self.assertIsNone(menu.press('accept'))
+            self.assertEqual((menu.page, menu.index), ('RESET', 0))
+            self.assertEqual(menu.rows()[0][0], 'Cancel')
+            self.assertIsNone(menu.press(cancel))
+            self.assertEqual((menu.page, menu.index), ('Options', 2))
+        menu.press('accept')
+        menu.press('down')
+        action = menu.press('accept')
+        self.assertEqual(action, 'reset')
+        game.restart(core, s, menu, action)
+        self.assertEqual(core.mock_calls, [call.snapshot(), call.close(), call.start(data)])
+        self.assertIsNone(menu.page)
+        self.assertEqual(s.names(), ['Save 01.sav'])
+        self.assertEqual(Storage(self.folder).previous, data)
+        menu.press('menu')
+        menu.press('up')
+        self.assertEqual(menu.press('accept'), 'quit')
+
+    def test_field_addresses(self):
+        from standalone.core import field_addresses
+        header = b'1SGS' + bytes(8)
+        pair = 0x021D112C, 0x021E5921
+        self.assertEqual(field_addresses(header + struct.pack('<II', *pair)), pair)
+        for invalid in (b'', header, header + bytes(8),
+                        header + struct.pack('<II', 0x02400000, pair[1])):
+            self.assertEqual(field_addresses(invalid), (0, 0))
+
+    def test_confirmation_and_switch(self):
+        s = self.storage
+        menu = self.menu
+        for key in ('menu', 'down', 'accept', 'accept', 'accept'):
+            menu.press(key)
+        self.assertEqual(menu.page, 'My Save')
+        self.assertEqual(s.names(), ['Save 01.sav'])
+        s.flush(b'p' * SAVE_BYTES)
+        menu.press('accept')
+        menu.press('down')
+        self.assertEqual(menu.press('accept'), 'new')
+        second = s.create()
+        self.assertEqual(s.read(second), b'\xff' * SAVE_BYTES)
+        self.assertEqual(s.read(s.active), b'p' * SAVE_BYTES)
+        menu.open('Select')
+        menu.press('down')
+        self.assertEqual(menu.press('accept'), 'switch')
+        s.active = menu.names[menu.index]
+        s.persist()
+        self.assertEqual(Storage(self.folder).active, second)
+
+    def test_foreign_or_modified_save(self):
+        s = self.storage
+        (s.directory / 'bad.sav').write_bytes(b'short')
+        (s.directory / 'Imported.SAV').write_bytes(b'a' * SAVE_BYTES)
+        self.assertEqual(s.names(), ['Imported.SAV', 'Save 01.sav'])
+        s.file.write_text(json.dumps({'save': '../outside.sav'}))
+        self.assertEqual(Storage(self.folder).active, 'Imported.SAV')
+        (s.directory / s.active).write_bytes(b'c' * SAVE_BYTES)
+        with self.assertRaises(ValueError):
+            s.flush(b'x' * SAVE_BYTES)
+        self.assertEqual(s.read(s.active), b'c' * SAVE_BYTES)
+
+    def test_embedding(self):
+        rom = bytes(range(256)) * 128
+        template = self.folder / 'player'
+        game = self.folder / 'game'
+        for windows in (True, False):
+            archive = struct.pack('!8sI76x', b'MEI\014\013\012\013\016', 88)
+            template.write_bytes(b'PLAYER' + archive)
+            package.embed(template, game, rom, windows)
+            self.assertEqual(package.read_embedded(game), rom)
+            if windows:
+                self.assertIn(rom + archive, game.read_bytes())
+            else:
+                self.assertTrue(game.read_bytes().startswith(template.read_bytes()))
+        game.write_bytes(b'X' * 40)
+        with self.assertRaises(ValueError):
+            package.read_embedded(game)
+
+    def test_existing_game_folder_is_preserved(self):
+        with patch.object(package, 'template', return_value=self.folder):
+            with self.assertRaises(FileExistsError):
+                package.build(self.folder, b'rom')
+        self.assertEqual(self.storage.names(), ['Save 01.sav'])
+
+    def test_controller_shortcut_is_edge_triggered(self):
+        os.environ.setdefault('SDL_VIDEODRIVER', 'dummy')
+        from standalone import game
+        from unittest.mock import MagicMock
+        pad = MagicMock()
+        pad.get_axis.return_value = 0
+        pressed = {game.PAD[i] for i in (3, 10)}
+        pad.get_button.side_effect = pressed.__contains__
+        with patch.object(game.controller, 'init'), patch.object(game.Controls, 'connect'), \
+             patch.object(game.pg.event, 'get', return_value=[]), \
+             patch.object(game.pg.key, 'get_pressed', return_value=dict.fromkeys(game.KEYS, False)):
+            controls = game.Controls()
+            controls.pad = pad
+            old = {game.PAD[i] for i in (5, 8, 10)}
+            pad.get_button.side_effect = old.__contains__
+            self.assertEqual(controls.poll(False), (None, (1 << 5) | (1 << 8) | (1 << 10)))
+            pad.get_button.side_effect = pressed.__contains__
+            self.assertEqual(controls.poll(False), ('menu', 0))
+            self.assertEqual(controls.poll(True), (None, 0))
+            pressed.remove(game.PAD[3])
+            self.assertEqual(controls.poll(True), (None, 0))
+            pressed.add(game.PAD[3])
+            self.assertEqual(controls.poll(True), ('menu', 0))
+            self.assertEqual(controls.poll(False), (None, 0))
+            pressed.clear()
+            controls.poll(True)
+            pressed.add(game.PAD[8])
+            self.assertEqual(controls.poll(True), ('accept', 0))
+            self.assertEqual(controls.poll(False), (None, 0))
+
+
+if __name__ == '__main__':
+    unittest.main()

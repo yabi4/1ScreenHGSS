@@ -5,7 +5,8 @@
 ### The easy way
 
 Download the patcher for your system, drop your ROM on the window (or click to browse) and
-press **Patch**. Nothing else to install — no Python, no ndspy. The patched file appears
+choose **Rom hack** for the usual patched `.nds` or **Standalone** for a playable app.
+Press **Patch**. Nothing else to install — no Python, no ndspy. The patched file appears
 next to your original, which is never modified.
 
 | system | the window | the command line |
@@ -13,7 +14,12 @@ next to your original, which is never modified.
 | Windows | `1ScreenHGSS-<version>.exe` | `1screenhgss-cli-<version>-windows-x86_64.exe` |
 | macOS, Apple silicon | `1ScreenHGSS-<version>-macos-arm64.zip` | `1screenhgss-cli-<version>-macos-arm64.tar.gz` |
 | macOS, Intel | `1ScreenHGSS-<version>-macos-x86_64.zip` | `1screenhgss-cli-<version>-macos-x86_64.tar.gz` |
-| Linux | `1ScreenHGSS-<version>-linux-x86_64.tar.gz` | `1screenhgss-cli-<version>-linux-x86_64.tar.gz` |
+| Linux | `1ScreenHGSS-<version>-linux-x86_64.AppImage` | `1screenhgss-cli-<version>-linux-x86_64.tar.gz` |
+
+On Linux, enable **Allow executing file as program** in the AppImage's file properties.
+The `.tar.gz` download also includes a plain patcher. Standalone on Linux needs
+glibc 2.38 or newer. Both AppImages can extract themselves automatically
+when FUSE is unavailable.
 
 On macOS, unzip it and move `1ScreenHGSS-<version>.app` wherever you like. It is not
 signed with an Apple developer ID, so the first time, Control-click it and choose **Open**;
@@ -22,11 +28,68 @@ Security (or run `xattr -dr com.apple.quarantine 1ScreenHGSS-<version>.app`). Th
 command-line build. The command line takes exactly the arguments `patch.py` does, below:
 
 ```bash
-./1screenhgss-cli-0.3-macos-arm64 mygame.nds --theme soulsilver
+./1screenhgss-cli-0.4-macos-arm64 mygame.nds --theme soulsilver
 ```
 
 The theme is chosen for you from the game — HeartGold or SoulSilver — and you can pick a
 different one before pressing Patch.
+
+### Standalone
+
+The patcher creates a **new** folder named `<ROM name>-1screen` next to your
+dump. Move the whole folder together and keep it somewhere writable. Move an
+existing folder before rebuilding. Each folder contains just three items.
+
+- Launch **1ScreenHGSS.AppImage** on Linux, **1ScreenHGSS.exe** on Windows or
+  **1ScreenHGSS.app** on macOS. The built-in melonDS player starts the game
+  directly, with no launcher, BIOS setup or separate emulator installation.
+- **saves/** contains raw 512 KiB cartridge saves. Copy your own `.sav` here to
+  import it. The patcher leaves existing saves next to your ROM untouched.
+- **settings.json** remembers graphics and the active save by filename.
+
+Press **F10** or **L + Start** on the controller to pause. A black and white
+window appears over the frozen game using the font from your own cartridge.
+Repeat the shortcut to resume. Navigate with the D-pad or arrows, choose with
+A or Enter, and go back with B or Esc.
+
+In **Graphics**, press **Left** to lower the resolution or **Right** to raise
+it. A and Enter only toggle Widescreen and Fullscreen. Drag the window edges
+to resize it. Changes to the rendering take effect when you resume.
+
+- **Resolution** changes pixel density while keeping the window size and
+  field of view. Original uses 192 lines. The selected mode sets the 3D render
+  height and the width follows the view. In a 16:9 window at 1080p the field
+  renders at 1440 × 1080 in 4:3 or 1920 × 1080 with Widescreen on.
+- **Widescreen** shows extra scenery to the sides when the window is wider
+  than 4:3. At map boundaries you may see empty space. Sprites, textures and
+  2D menus retain their original detail. The title and full-screen menus keep
+  their 4:3 framing. Touch input stays in the central DS area.
+- **Fullscreen** switches the same window to borderless desktop fullscreen.
+  Switch it off to return to the window.
+
+**RESET** asks before rebooting the game with your current save slot.
+**Cancel** is selected by default. **EXIT** closes the player immediately.
+Save in the game first to keep your progress.
+
+**My Save → New** asks before restarting into the next unused numbered slot.
+**Select** shows valid saves, marks the active file and restarts when you choose
+another. Save in the game's own menu before switching or closing. Unsaved
+progress is lost on restart. These files are ordinary cartridge saves.
+
+To upgrade Standalone, build the same game in a fresh folder. Close the game
+and copy the new executable or app into your old folder. Keep your existing
+`saves/` and `settings.json`.
+
+| DS control | Keyboard |
+|---|---|
+| D-pad | Arrow keys |
+| A / B | Z / X |
+| X / Y | A / S |
+| L / R | Q / W |
+| Start / Select | Enter / Right Shift |
+
+Controllers use SDL button names and also support the left stick. L + R still
+swaps screens. Click or tap the game for touch input.
 
 ### From source
 
@@ -44,9 +107,13 @@ python patch.py "Pokemon - Version Argent SoulSilver.nds"
 
 This writes `…-1screen.nds` alongside your file. The original is never modified.
 
+For Standalone from source, [build the player template](DEVELOPMENT.md#standalone-builds)
+once with `python tools/build_exe.py`. Packaged patchers already include it.
+
 Useful flags:
 
 ```bash
+python patch.py mygame.nds --standalone              # -o sets a new game folder
 python patch.py mygame.nds -o soulsilver-1screen.nds   # choose the output name
 python patch.py mygame.nds --theme heartgold           # colour scheme (below)
 python patch.py mygame.nds --identify                  # just report what the ROM is

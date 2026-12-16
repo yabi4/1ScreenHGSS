@@ -102,11 +102,17 @@ Both `IPGF` and `IPKF` were verified this way against the tested v15 builds.
 
 `tools/build_exe.py` freezes the window - or, with `--cli`, `patch.py` - with PyInstaller,
 for the system it runs on: a one-file `.exe` on Windows, an `.app` bundle and a `.zip` of it
-on macOS, a one-file binary and a `.tar.gz` of it on Linux (the archive keeps the executable
+on macOS, an AppImage and a `.tar.gz` of the plain binary on Linux (the archive keeps the executable
 bit, which downloads lose). PyInstaller cannot cross-build, so
 `.github/workflows/release.yml` runs it on Windows, Ubuntu, and macOS on both Apple silicon
-and Intel; run it from the Actions tab for the builds, or push a `v*` tag to also get them
-in a draft release.
+and Intel. Push to `beta` or run it manually from Actions to get test builds.
+
+The squash merge that first adds `docs/release-notes/v0.4.md` to `main`
+triggers a fresh build of that commit. After all four platform builds pass,
+the workflow drafts **v0.4** with the patchers, screenshots, notes and SHA-256
+checksums. Review it under **Releases** before publishing. There is no need to
+push a separate v0.4 tag. Later pushes to `main` skip this step. Pushing a
+`v*` tag still drafts a release if one doesn't already exist.
 
 ```bash
 pip install -r requirements-build.txt
@@ -120,6 +126,23 @@ Tcl 8 - does not load: the window still opens, without drag and drop. The python
 installers, the ones `actions/setup-python` uses, have Tk 8.6. On macOS the build makes its
 `.icns` from the committed PNG with `sips` and `iconutil`, sets the bundle's version, and
 signs it ad hoc again after editing its `Info.plist`; it is not signed with a developer ID.
+
+### Standalone player
+
+Install Git and a C++17 toolchain (GCC on Linux, MinGW-w64 GCC on Windows,
+Xcode Command Line Tools on macOS). Linux also needs `squashfs-tools`.
+Both builds compile the native adapter with CMake and Ninja, then freeze
+`standalone/game.py` into a ROM-free template under `dist-gui/player/`.
+`tools/build_renderer.py` checks out the pinned [FullDex sources](STANDALONE.md)
+and fetches SDL2 headers matching pygame-ce. The build checks SHA-256 for
+these inputs and the Linux AppImage runtime and caches them in
+`dist-gui/cache/`. Patching and playing work offline.
+
+The patcher embeds the output of the existing ROM patch function. Linux stores
+it after SquashFS, Windows before the PyInstaller archive, and macOS in the
+app resources before re-signing the bundle. Keep generated games out of
+release artifacts. Run `python -m unittest discover -s tests` for the ROM-free
+tests, including save management, the menu, controller shortcut and packaging.
 
 ## Play-test saves
 
