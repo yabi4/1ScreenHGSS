@@ -45,10 +45,11 @@ different one before pressing Patch.
    Gaming Mode. Find **Pokémon HeartGold (1ScreenHGSS)** or **Pokémon SoulSilver
    (1ScreenHGSS)** under **Non-Steam**. Leave Proton compatibility off.
 
-The installer adds a cover, wide tile, banner, logo and icon to Steam.
+The installer adds a cover, wide tile, banner, logo and icon from
+[SteamGridDB](STEAM_ARTWORK.md) to Steam.
 It uses the ROM's game code even if you choose another menu theme. All images
-are bundled for offline use. Run **Install** again to add missing artwork to
-an earlier installation. Existing custom Steam images are kept.
+are bundled for offline use. Run **Install** again to fill missing slots and replace the earlier
+installer’s generated artwork. Existing custom Steam images are kept.
 
 The installer creates a native Linux AppImage in
 `~/Games/1ScreenHGSS/HeartGold/` or `~/Games/1ScreenHGSS/SoulSilver/`.

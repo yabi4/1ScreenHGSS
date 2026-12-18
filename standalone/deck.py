@@ -1,7 +1,10 @@
 """Install a local AppImage and register it with a single Steam profile."""
 
 from contextlib import ExitStack
+import hashlib
+import json
 import os
+import sys
 import shutil
 import tempfile
 import zlib
@@ -68,21 +71,37 @@ def shortcut_bytes(original, folder, title):
     return vdf.binary_dumps(doc), appid & 0xffffffff
 
 
-ARTWORK = Path(__file__).with_name('artwork')
+MANIFEST = json.loads(Path(__file__).with_name('artwork.json').read_text())
+ARTWORK = (Path(__file__).with_name('artwork') if getattr(sys, 'frozen', False)
+           else Path(__file__).resolve().parents[1] / 'dist-gui/artwork')
 SLOTS = {'portrait': 'p', 'landscape': '', 'hero': '_hero', 'logo': '_logo', 'icon': '_icon'}
 
 
+def upgrade_image(destination, source, previous, rollback, shared_icon=None):
+    """Only replace exact copies of the artwork shipped by previous installers."""
+    if destination.is_symlink() or not destination.is_file():
+        return
+    old = destination.read_bytes()
+    if hashlib.sha256(old).hexdigest() == previous or old == shared_icon:
+        replace(destination, source.read_bytes())
+        rollback.callback(replace, destination, old)
+
+
 def add_artwork(grid, appid, game, rollback):
-    """Fill missing Steam slots only. Custom images may have another extension."""
+    """A custom image in any supported format takes precedence."""
     grid.mkdir(exist_ok=True)
-    occupied = {path.stem.lower() for path in grid.iterdir()
-                if path.suffix.lower() in ('.jpg', '.jpeg', '.png', '.webp', '.ico', '.tga')}
+    occupied = {}
+    for path in grid.iterdir():
+        if path.suffix.lower() in ('.jpg', '.jpeg', '.png', '.webp', '.ico', '.tga'):
+            occupied.setdefault(path.stem.lower(), []).append(path)
     for name, suffix in SLOTS.items():
         stem = f'{appid}{suffix}'
-        if stem in occupied:
-            continue
         destination = grid / (stem + '.png')
         source = ARTWORK / game / (name + '.png')
+        if stem in occupied:
+            if occupied[stem] == [destination]:
+                upgrade_image(destination, source, MANIFEST[game][name]['previous'], rollback)
+            continue
         with source.open('rb') as src, destination.open('xb') as dst:
             rollback.callback(destination.unlink, missing_ok=True)
             shutil.copyfileobj(src, dst)
@@ -129,11 +148,8 @@ def install(home, shortcuts, rom, icon):
         with ExitStack() as rollback:
             add_artwork(shortcuts.parent / 'grid', appid, game, rollback)
             if existing:
-                # Upgrade the previous installer's shared icon, leaving custom icons alone.
-                if (not shortcut_icon.is_symlink() and shortcut_icon.is_file()
-                        and shortcut_icon.read_bytes() == icon.read_bytes()):
-                    replace(shortcut_icon, artwork_icon.read_bytes())
-                    rollback.callback(replace, shortcut_icon, icon.read_bytes())
+                upgrade_image(shortcut_icon, artwork_icon, MANIFEST[game]['icon']['previous'],
+                              rollback, icon.read_bytes())
                 previous = Path(tmp) / 'previous.AppImage'
                 if exe.exists():
                     os.link(exe, previous)

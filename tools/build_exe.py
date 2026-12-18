@@ -31,6 +31,7 @@ Things this has to get right, all easy to get wrong by accident:
 """
 
 import argparse
+import json
 import pathlib
 import platform
 import plistlib
@@ -93,6 +94,24 @@ def finish_app(app: pathlib.Path):
         plistlib.dump(info, fh)
     subprocess.run(["codesign", "--force", "--deep", "--sign", "-", str(app)],
                    check=True, capture_output=True)
+
+
+def deck_artwork():
+    """Fetch the pinned SteamGridDB originals once per build machine."""
+    from appimage import download
+
+    manifest = ROOT / 'standalone/artwork.json'
+    flags = ['--add-data', f'{manifest}:standalone',
+             '--add-data', f'{ROOT / "docs/STEAM_ARTWORK.md"}:docs']
+    for game, slots in json.loads(manifest.read_text()).items():
+        directory = OUT / 'artwork' / game
+        directory.mkdir(parents=True, exist_ok=True)
+        for name, item in slots.items():
+            cached = download(item['url'], item['sha256'])
+            target = directory / (name + '.png')
+            shutil.copyfile(cached, target)
+            flags.extend(['--add-data', f'{target}:standalone/artwork/{game}'])
+    return flags
 
 
 def main():
@@ -162,7 +181,7 @@ def main():
         "--add-data", f"{player}{sep}player",
         "--add-data", f"{payload}{sep}onescreen/payload",
         "--add-data", f"{assets}{sep}assets",
-        *(["--add-data", f"{ROOT / 'standalone/artwork'}{sep}standalone/artwork"] if args.steam_deck else []),
+        *(deck_artwork() if args.steam_deck else []),
         *(["--icon", str(icon)] if icon else []),
         "--workpath", str(work),
         "--distpath", str(OUT),

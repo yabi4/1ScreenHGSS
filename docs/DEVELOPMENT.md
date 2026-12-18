@@ -247,3 +247,12 @@ In rough order of preference:
   swap does not survive; the hook re-applies it every frame while the menu is up.
 - Emulator input needs a real hold (~100 ms). Synthetic presses shorter than a frame are
   missed entirely, and a lost key-up leaves a direction stuck down forever.
+
+
+### Steam Deck artwork
+
+The Deck build downloads the [SteamGridDB assets](STEAM_ARTWORK.md) listed
+in `standalone/artwork.json`, checks SHA-256 and stages them in
+`dist-gui/artwork/`. Build once before running the installer from source.
+The packaged installer needs no network access. The `previous` hashes identify
+the generated images from the first installer for safe upgrades.

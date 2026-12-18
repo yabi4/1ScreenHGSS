@@ -1,5 +1,6 @@
 """Exercise installation without touching a real Steam account or cartridge."""
 
+import hashlib
 import tempfile
 import unittest
 from pathlib import Path
@@ -23,13 +24,19 @@ class DeckInstallTest(unittest.TestCase):
         self.icon.write_bytes(b'icon')
         self.folder = self.home / 'Games/1ScreenHGSS/HeartGold'
         self.exe = self.folder / package.GAME
+        # The CI tests run before packaging and do not contact SteamGridDB.
+        artwork = self.home / 'artwork'
+        for game, slots in deck.MANIFEST.items():
+            (artwork / game).mkdir(parents=True)
+            for name in slots:
+                (artwork / game / (name + '.png')).write_bytes(b'\x89PNG' + (game + name).encode())
 
         def build(folder, rom):
             folder.mkdir()
             (folder / package.GAME).write_bytes(rom)
             Storage(folder)
 
-        for target, name, replacement in ((package, 'build', build),
+        for target, name, replacement in ((deck, 'ARTWORK', artwork), (package, 'build', build),
                                            (deck, 'check_steam_closed', lambda: None)):
             context = patch.object(target, name, replacement)
             context.start()
@@ -90,6 +97,28 @@ class DeckInstallTest(unittest.TestCase):
         self.install()
         self.assertEqual(hero.read_bytes(), b'custom')
         self.assertEqual(icon.read_bytes(), b'my icon')
+
+    def test_replace_only_known_generated_art_and_restore_on_failure(self):
+        self.install()
+        entry = vdf.binary_loads(self.path.read_bytes())['shortcuts']['0']
+        grid = self.config / 'grid'
+        appid = entry['appid'] & 0xffffffff
+        logo = grid / f'{appid}_logo.png'
+        icon = Path(entry['icon'])
+        old = b'previous graphic'
+        for file in (logo, icon):
+            file.write_bytes(old)
+        digest = hashlib.sha256(old).hexdigest()
+        slots = deck.MANIFEST['HeartGold']
+        with patch.dict(slots['logo'], previous=digest), patch.dict(slots['icon'], previous=digest):
+            with patch.object(deck.os, 'link', side_effect=OSError):
+                with self.assertRaises(OSError):
+                    self.install()
+            self.assertEqual(logo.read_bytes(), old)
+            self.assertEqual(icon.read_bytes(), old)
+            self.install()
+        self.assertEqual(logo.read_bytes(), (deck.ARTWORK / 'HeartGold/logo.png').read_bytes())
+        self.assertEqual(icon.read_bytes(), (deck.ARTWORK / 'HeartGold/icon.png').read_bytes())
 
     def test_backup_preserve_and_update(self):
         other = dict(AppName='Other', Exe='"/other"', appid=-77, tags={'0': 'Favorites'})
