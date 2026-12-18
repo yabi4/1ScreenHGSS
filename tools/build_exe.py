@@ -162,6 +162,7 @@ def main():
         "--add-data", f"{player}{sep}player",
         "--add-data", f"{payload}{sep}onescreen/payload",
         "--add-data", f"{assets}{sep}assets",
+        *(["--add-data", f"{ROOT / 'standalone/artwork'}{sep}standalone/artwork"] if args.steam_deck else []),
         *(["--icon", str(icon)] if icon else []),
         "--workpath", str(work),
         "--distpath", str(OUT),

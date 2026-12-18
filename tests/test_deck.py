@@ -45,13 +45,51 @@ class DeckInstallTest(unittest.TestCase):
         self.assertEqual(entry['AppName'], title)
         self.assertEqual(entry['Exe'], f'"{self.exe}"')
         self.assertEqual(entry['StartDir'], f'"{self.folder}"')
-        self.assertEqual(Path(entry['icon']).read_bytes(), b'icon')
+        self.assertEqual(Path(entry['icon']).read_bytes(), (deck.ARTWORK / 'HeartGold/icon.png').read_bytes())
         self.assertLess(entry['appid'], 0)
         s = Storage(self.folder)
         self.assertTrue(s.fullscreen and s.widescreen)
         self.assertEqual(s.resolution, (1280, 800))
         self.install(b'IPGE')
         self.assertEqual(len(vdf.binary_loads(self.path.read_bytes())['shortcuts']), 2)
+
+    def test_artwork_matches_game_and_unsigned_shortcut_id(self):
+        self.install(b'IPKJ')
+        self.install(b'IPGF')
+        entries = vdf.binary_loads(self.path.read_bytes())['shortcuts']
+        grid = self.config / 'grid'
+        for i, game in enumerate(('HeartGold', 'SoulSilver')):
+            appid = entries[str(i)]['appid'] & 0xffffffff
+            for name, suffix in [('portrait', 'p'), ('landscape', ''), ('hero', '_hero'),
+                                 ('logo', '_logo'), ('icon', '_icon')]:
+                art = (grid / f'{appid}{suffix}.png').read_bytes()
+                self.assertEqual(art, (deck.ARTWORK / game / f'{name}.png').read_bytes())
+                self.assertTrue(art.startswith(b'\x89PNG'))
+        self.assertEqual(len(list(grid.iterdir())), 10)
+
+    def test_upgrade_uses_saved_id_and_keeps_custom_art(self):
+        self.install()
+        doc = vdf.binary_loads(self.path.read_bytes())
+        doc['shortcuts']['0'].update(appid=-42, AppName='Renamed')
+        original = vdf.binary_dumps(doc)
+        self.path.write_bytes(original)
+        grid = self.config / 'grid'
+        appid = 2**32 - 42
+        custom = grid / f'{appid}p.JPG'
+        custom.write_bytes(b'my cover')
+        icon = self.folder / '1screenhgss.png'
+        icon.write_bytes(self.icon.read_bytes())
+        self.install()
+        self.assertEqual(self.path.read_bytes(), original)
+        self.assertEqual(custom.read_bytes(), b'my cover')
+        self.assertFalse((grid / f'{appid}p.png').exists())
+        self.assertEqual(icon.read_bytes(), (grid / f'{appid}_icon.png').read_bytes())
+        hero = grid / f'{appid}_hero.png'
+        hero.write_bytes(b'custom')
+        icon.write_bytes(b'my icon')
+        self.install()
+        self.assertEqual(hero.read_bytes(), b'custom')
+        self.assertEqual(icon.read_bytes(), b'my icon')
 
     def test_backup_preserve_and_update(self):
         other = dict(AppName='Other', Exe='"/other"', appid=-77, tags={'0': 'Favorites'})
@@ -88,6 +126,7 @@ class DeckInstallTest(unittest.TestCase):
             with self.assertRaises(OSError):
                 self.install()
         self.assertFalse(self.folder.exists())
+        self.assertEqual(list((self.config / 'grid').iterdir()), [])
         self.install()
         previous = self.exe.read_bytes()
         self.path.unlink()

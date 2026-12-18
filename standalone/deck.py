@@ -1,5 +1,6 @@
 """Install a local AppImage and register it with a single Steam profile."""
 
+from contextlib import ExitStack
 import os
 import shutil
 import tempfile
@@ -34,7 +35,7 @@ def check_steam_closed():
 
 
 def shortcut_bytes(original, folder, title):
-    """Keep existing entries byte-for-byte, including users' launch options."""
+    """Return the shortcuts file and the unsigned ID Steam uses for artwork."""
     exe = folder / package.GAME
     try:
         doc = vdf.binary_loads(original) if original is not None else {'shortcuts': {}}
@@ -51,7 +52,10 @@ def shortcut_bytes(original, folder, title):
     for entry in entries.values():
         fields = {k.lower(): value for k, value in entry.items()}
         if fields.get('exe', '').strip('"') == str(exe):
-            return original
+            # Steam may have assigned another ID or the user renamed the game.
+            if not isinstance(fields.get('appid'), int):
+                raise ValueError('The existing Steam shortcut has no valid app ID.')
+            return original, fields['appid'] & 0xffffffff
         if fields.get('appid') == appid:
             raise ValueError('Another Steam shortcut already uses this ID. No shortcuts were changed.')
     index = max(map(int, entries), default=-1) + 1
@@ -61,7 +65,27 @@ def shortcut_bytes(original, folder, title):
         IsHidden=0, AllowDesktopConfig=1, AllowOverlay=1, OpenVR=0,
         Devkit=0, DevkitGameID='', DevkitOverrideAppID=0, LastPlayTime=0,
         FlatpakAppID='', sortas='', tags={})
-    return vdf.binary_dumps(doc)
+    return vdf.binary_dumps(doc), appid & 0xffffffff
+
+
+ARTWORK = Path(__file__).with_name('artwork')
+SLOTS = {'portrait': 'p', 'landscape': '', 'hero': '_hero', 'logo': '_logo', 'icon': '_icon'}
+
+
+def add_artwork(grid, appid, game, rollback):
+    """Fill missing Steam slots only. Custom images may have another extension."""
+    grid.mkdir(exist_ok=True)
+    occupied = {path.stem.lower() for path in grid.iterdir()
+                if path.suffix.lower() in ('.jpg', '.jpeg', '.png', '.webp', '.ico', '.tga')}
+    for name, suffix in SLOTS.items():
+        stem = f'{appid}{suffix}'
+        if stem in occupied:
+            continue
+        destination = grid / (stem + '.png')
+        source = ARTWORK / game / (name + '.png')
+        with source.open('rb') as src, destination.open('xb') as dst:
+            rollback.callback(destination.unlink, missing_ok=True)
+            shutil.copyfileobj(src, dst)
 
 
 def read_shortcuts(path):
@@ -71,7 +95,7 @@ def read_shortcuts(path):
 
 
 def install(home, shortcuts, rom, icon):
-    """Stage the game before changing Steam. Updates replace only the AppImage."""
+    """Stage the game before changing Steam. Keep existing settings and saves."""
     check_steam_closed()
     code = rom[12:16]
     game = {b'IPK': 'HeartGold', b'IPG': 'SoulSilver'}[code[:3]]
@@ -80,7 +104,7 @@ def install(home, shortcuts, rom, icon):
     exe = folder / package.GAME
     marker = folder / '.1screenhgss'
     original = read_shortcuts(shortcuts)
-    updated = shortcut_bytes(original, folder, title)
+    updated, appid = shortcut_bytes(original, folder, title)
     folder.parent.mkdir(parents=True, exist_ok=True)
     existing = folder.exists()
     if folder.is_symlink() or (existing and (
@@ -94,28 +118,34 @@ def install(home, shortcuts, rom, icon):
         settings.widescreen = settings.fullscreen = True
         settings.persist()
         (stage / marker.name).write_bytes(code)
-        shutil.copyfile(icon, stage / '1screenhgss.png')
+        shortcut_icon = folder / '1screenhgss.png'
+        artwork_icon = ARTWORK / game / 'icon.png'
+        shutil.copyfile(artwork_icon, stage / shortcut_icon.name)
         check_steam_closed()
         if read_shortcuts(shortcuts) != original:
             raise RuntimeError('Steam shortcuts changed. Please press Install again.')
         if updated != original and original is not None:
             replace(shortcuts.with_name('shortcuts.vdf.1screenhgss.bak'), original)
-        previous = Path(tmp) / 'previous.AppImage'
-        if existing:
-            if exe.exists():
-                os.link(exe, previous)
-            (stage / package.GAME).replace(exe)
-        else:
-            stage.rename(folder)
-        try:
+        with ExitStack() as rollback:
+            add_artwork(shortcuts.parent / 'grid', appid, game, rollback)
+            if existing:
+                # Upgrade the previous installer's shared icon, leaving custom icons alone.
+                if (not shortcut_icon.is_symlink() and shortcut_icon.is_file()
+                        and shortcut_icon.read_bytes() == icon.read_bytes()):
+                    replace(shortcut_icon, artwork_icon.read_bytes())
+                    rollback.callback(replace, shortcut_icon, icon.read_bytes())
+                previous = Path(tmp) / 'previous.AppImage'
+                if exe.exists():
+                    os.link(exe, previous)
+                (stage / package.GAME).replace(exe)
+                if previous.exists():
+                    rollback.callback(previous.replace, exe)
+                else:
+                    rollback.callback(exe.unlink)
+            else:
+                stage.rename(folder)
+                rollback.callback(folder.rename, stage)
             if updated != original:
                 replace(shortcuts, updated)
-        except OSError:
-            if not existing:
-                folder.rename(stage)
-            elif previous.exists():
-                previous.replace(exe)
-            else:
-                exe.unlink()
-            raise
+            rollback.pop_all()
     return title
