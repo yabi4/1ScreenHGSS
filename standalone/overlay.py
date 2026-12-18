@@ -68,8 +68,10 @@ class Overlay:
         rows = menu.rows()
         first = max(0, min(menu.index - 2, len(rows) - 5))
         visible = rows[first:first + 5]
-        width = {'Options': 128, 'Graphics': 186, 'Select': 208, 'New': 208, 'RESET': 208}.get(menu.page, 120)
-        top = 62 if menu.page in ('New', 'RESET') else 28
+        width = {'Options': 128, 'Graphics': 186, 'My Save': 120}.get(menu.page, 208)
+        top = 62 if menu.page in ('New', 'RESET', 'EXIT', 'Switch') else 28
+        if menu.page == 'Switch':
+            top += 16
         height = top + 19 * max(1, len(visible)) + 28
         panel = pg.Surface((width + 3, height + 3), pg.SRCALPHA)
         for offset, fill in ((3, 'black'), (0, 'white')):
@@ -100,8 +102,12 @@ class Overlay:
         if menu.page == 'New':
             text('Restart and create a new save?', 12, 27)
             text('Your current save will be kept.', 12, 43)
-        elif menu.page == 'RESET':
-            text('Restart the game?', 12, 27)
+        elif menu.page == 'Switch':
+            text('Switch to this save?', 12, 27)
+            text(menu.pending_save, 12, 43, limit=width - 24)
+            text('Unsaved progress will be lost.', 12, 59)
+        elif menu.page in ('RESET', 'EXIT'):
+            text('Exit the game?' if menu.page == 'EXIT' else 'Restart the game?', 12, 27)
             text('Unsaved progress will be lost.', 12, 43)
         if not rows:
             text('No 512 KiB saves found.', 12, top)

@@ -124,10 +124,31 @@ class PortableTest(unittest.TestCase):
             self.assertNotIn('devicename', init.call_args.kwargs)
             samples = bytearray(32768)
             game.play_audio(channel, samples)
-            channel.stop.assert_called_once()
-            channel.queue.assert_called_once_with(sound.return_value)
-            self.assertLess(len(sound.call_args.kwargs['buffer']), 32768)
-            self.assertFalse(samples)
+            channel.stop.assert_not_called()
+            channel.queue.assert_not_called()
+            self.assertEqual(len(samples), 16384)
+
+    def test_audio_primes_both_slots_and_preserves_remainder(self):
+        from standalone import game
+        from unittest.mock import Mock
+        channel = Mock()
+        channel.get_busy.return_value = False
+        channel.get_queue.side_effect = [None, None, object()]
+        samples = bytearray(8192)
+        with patch.object(game.pg.mixer, 'Sound') as sound:
+            game.play_audio(channel, samples)
+            channel.queue.assert_not_called()
+            samples.extend(b'a' * 12288 + b'tail')
+            self.assertFalse(game.play_audio(channel, samples))
+            self.assertEqual(channel.queue.call_count, 2)
+            self.assertEqual([c.kwargs['buffer'] for c in sound.call_args_list],
+                             [bytes(8192), b'a' * 8192])
+            self.assertEqual(samples, b'a' * 4096 + b'tail')
+            channel.get_busy.return_value = True
+            channel.get_queue.side_effect = None
+            channel.get_queue.return_value = None
+            self.assertTrue(game.play_audio(channel, samples))
+            self.assertEqual(channel.queue.call_count, 2)
 
     def test_world_and_touch_viewports(self):
         from standalone import game
@@ -217,6 +238,13 @@ class PortableTest(unittest.TestCase):
         self.assertEqual(Storage(self.folder).previous, data)
         menu.press('menu')
         menu.press('up')
+        for cancel in ('accept', 'back'):
+            self.assertIsNone(menu.press('accept'))
+            self.assertEqual((menu.page, menu.index), ('EXIT', 0))
+            self.assertIsNone(menu.press(cancel))
+            self.assertEqual((menu.page, menu.index), ('Options', 4))
+        menu.press('accept')
+        menu.press('down')
         self.assertEqual(menu.press('accept'), 'quit')
 
     def test_field_addresses(self):
@@ -242,12 +270,29 @@ class PortableTest(unittest.TestCase):
         second = s.create()
         self.assertEqual(s.read(second), b'\xff' * SAVE_BYTES)
         self.assertEqual(s.read(s.active), b'p' * SAVE_BYTES)
+        from standalone import game
+        from unittest.mock import Mock
+        third = s.create()
         menu.open('Select')
+        menu.press('up')
+        for cancel in ('back', 'accept'):
+            self.assertIsNone(menu.press('accept'))
+            self.assertEqual((menu.page, menu.index), ('Switch', 0))
+            self.assertEqual(menu.pending_save, third)
+            self.assertIsNone(menu.press(cancel))
+            self.assertEqual((menu.page, menu.index), ('Select', 2))
+            self.assertEqual(s.active, 'Save 01.sav')
+        menu.press('accept')
         menu.press('down')
-        self.assertEqual(menu.press('accept'), 'switch')
-        s.active = menu.names[menu.index]
-        s.persist()
-        self.assertEqual(Storage(self.folder).active, second)
+        action = menu.press('accept')
+        self.assertEqual(action, 'switch')
+        core = Mock()
+        core.snapshot.return_value = b'p' * SAVE_BYTES
+        game.restart(core, s, menu, action)
+        self.assertEqual(Storage(self.folder).active, third)
+        menu.open('Select')
+        self.assertIsNone(menu.press('accept'))
+        self.assertIsNone(menu.page)
 
     def test_foreign_or_modified_save(self):
         s = self.storage

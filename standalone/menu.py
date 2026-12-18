@@ -37,6 +37,10 @@ class Menu:
                     ('Fullscreen', 'ON' if s.fullscreen else 'OFF')]
         if self.page == 'My Save':
             return [('New', '>'), ('Select', '>')]
+        if self.page == 'EXIT':
+            return [('Cancel', ''), ('Exit game', '')]
+        if self.page == 'Switch':
+            return [('Cancel', ''), ('Restart and switch', '')]
         if self.page == 'RESET':
             return [('Cancel', ''), ('Reset game', '')]
         if self.page == 'New':
@@ -51,9 +55,15 @@ class Menu:
         if not self.page:
             return
         if button == 'back':
+            if self.page == 'Switch':
+                self.open('Select')
+                if self.pending_save in self.names:
+                    self.index = self.names.index(self.pending_save)
+                return
             parent = {'Options': (None,), 'Graphics': ('Options',),
                       'My Save': ('Options', 2), 'New': ('My Save',),
-                      'Select': ('My Save', 1), 'RESET': ('Options', 3)}
+                      'Select': ('My Save', 1), 'RESET': ('Options', 3),
+                      'EXIT': ('Options', 4)}
             self.open(*parent[self.page])
             return
         rows = self.rows()
@@ -82,15 +92,15 @@ class Menu:
                 s.fullscreen = not s.fullscreen
             return 'display'
         elif button == 'accept':
-            if self.page == 'Options' and rows[self.index][0] == 'EXIT':
-                return 'quit'
             if self.page in ('Options', 'My Save'):
                 self.open(rows[self.index][0])
-            elif self.page in ('New', 'RESET'):
+            elif self.page in ('New', 'RESET', 'EXIT', 'Switch'):
                 if self.index:
-                    return self.page.lower()
+                    return 'quit' if self.page == 'EXIT' else self.page.lower()
                 self.press('back')
             elif self.page == 'Select':
                 if self.names[self.index] != self.storage.active:
-                    return 'switch'
-                self.open(None)
+                    self.pending_save = self.names[self.index]
+                    self.open('Switch')
+                else:
+                    self.open(None)

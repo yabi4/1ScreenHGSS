@@ -39,9 +39,9 @@ Use the arrows or D-pad to move, **Enter** or **A** to choose, and **Esc** or
 |---|---|
 | **Graphics** | On **Resolution**, press Left to lower or Right to raise the 3D rendering resolution, from **Original** (256 × 192 in 4:3) to the modes your display supports. Toggle **Widescreen** and **Fullscreen** independently. |
 | **Volume** | Press Left or Right to choose mute, 25%, 50% or 100%. The speaker shows an X for mute and one to three waves for the other levels. |
-| **My Save** | **New** asks before restarting in a fresh slot. **Select** switches to a save in `saves/` and remembers it for next time. Import a 512 KiB `.sav` by copying it into that folder. |
+| **My Save** | **New** asks before restarting in a fresh slot. **Select** asks before restarting with a different save in `saves/` and remembers the confirmed choice. Import a 512 KiB `.sav` by copying it into that folder. |
 | **RESET** | Restart the game with the current save. The confirmation opens on **Cancel**. |
-| **EXIT** | Close the game immediately. Save in-game first to keep your progress. |
+| **EXIT** | Confirm to close the game. Save in-game first to keep your progress. |
 
 Resolution changes the detail of the 3D scene while the window stays open.
 Sprites and 2D menus keep their original detail. For a view like the one above,

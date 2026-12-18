@@ -76,11 +76,14 @@ class Controls:
         return action, buttons & ~self.blocked
 
 
+MIXER_FRAMES = 1024
+
+
 def audio_output():
     # SDL's first enumerated device can be an unused HDMI port. Let the
     # mixer open the system default and convert to the hardware sample rate.
     try:
-        pg.mixer.init(frequency=AUDIO_RATE, size=-16, channels=2, buffer=512, allowedchanges=0)
+        pg.mixer.init(frequency=AUDIO_RATE, size=-16, channels=2, buffer=MIXER_FRAMES, allowedchanges=0)
         return pg.mixer.Channel(0)
     except pg.error as exc:
         print(f'Audio unavailable: {exc}', file=sys.stderr)
@@ -88,24 +91,25 @@ def audio_output():
 
 
 def play_audio(channel, samples, volume=100):
-    # Queue about two emulated frames at a time. Keep the next buffer ready
-    # across display jitter without letting delayed sound pile up.
     if channel is None or volume == 0:
         samples.clear()
-        return
-    chunk = 4 * 1536  # stereo PCM, two bytes per channel
-    if len(samples) < chunk:
-        return
-    if channel.get_queue() is not None:
-        if len(samples) < 3 * chunk:
-            return
-        # Recover a stalled mixer without replaying a backlog.
-        channel.stop()
-        del samples[:-chunk]
-    sound = pg.mixer.Sound(buffer=bytes(samples))
-    sound.set_volume(volume / 100)
-    channel.queue(sound)
-    samples.clear()
+        return False
+    # Prime five callbacks (~107 ms) after startup, pause or underrun.
+    # Keep blocks aligned to the mixer and retain partial PCM for next time.
+    callback = MIXER_FRAMES * 4  # stereo int16
+    if not channel.get_busy() and len(samples) < 5 * callback:
+        return False
+    while len(samples) >= 2 * callback and channel.get_queue() is None:
+        count = 2 * callback
+        sound = pg.mixer.Sound(buffer=bytes(samples[:count]))
+        sound.set_volume(volume / 100)
+        channel.queue(sound)
+        del samples[:count]
+    # Bound latency if the device stalls without cutting off playing audio.
+    if len(samples) > 4 * callback:
+        del samples[:-4 * callback]
+    # If the device clock gets ahead, start the next frame without sleeping.
+    return channel.get_queue() is None
 
 
 def create_window(desktop, fullscreen):
@@ -178,7 +182,7 @@ def restart(core, storage, menu, action):
     elif action == 'new':
         name = storage.create()
     else:
-        name = menu.names[menu.index]
+        name = menu.pending_save
     data = storage.read(name)
     core.close()
     core.start(data)
@@ -201,6 +205,7 @@ def play(core, storage):
     channel = audio_output()
     paused_frame = pause_view = None
     try:
+        skipped = False
         deadline = saved = time.monotonic()
         while True:
             action, buttons = controls.poll(menu.page)
@@ -214,10 +219,13 @@ def play(core, storage):
                 storage.persist()
             elif change in ('switch', 'new', 'reset'):
                 restart(core, storage, menu, change)
+                deadline = time.monotonic()
 
             # A resize or borderless toggle can invalidate SDL's old surface.
             screen = window.get_surface()
+            audio_low = False
             if menu.page:
+                skipped = False
                 if paused_frame is None:
                     core.audio.clear()
                     if channel is not None:
@@ -243,15 +251,20 @@ def play(core, storage):
                 paused_frame = pause_view = None
                 view = viewport(storage, screen.get_rect())
                 core.run(buttons, pointer(view[0]), view[2])
-                play_audio(channel, core.audio, storage.volume)
+                audio_low = play_audio(channel, core.audio, storage.volume)
                 if time.monotonic() - saved >= 1:
                     storage.flush(core.snapshot())
                     saved = time.monotonic()
-                present(screen, core.frame, view)
-            window.flip()
+                # Catch up on emulation and audio after a slow frame. Skip
+                # at most one consecutive scale/blit/flip, never game input.
+                skipped = not skipped and time.monotonic() >= deadline + 1 / FPS
+                if not skipped:
+                    present(screen, core.frame, view)
+            if not skipped:
+                window.flip()
             deadline += 1 / FPS
             now = time.monotonic()
-            if deadline < now - 0.05:
+            if deadline < now - 0.05 or (audio_low and deadline > now):
                 deadline = now
             time.sleep(max(0, deadline - now))
     finally:
