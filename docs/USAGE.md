@@ -28,7 +28,7 @@ Security (or run `xattr -dr com.apple.quarantine 1ScreenHGSS-<version>.app`). Th
 command-line build. The command line takes exactly the arguments `patch.py` does, below:
 
 ```bash
-./1screenhgss-cli-0.5-macos-arm64 mygame.nds --theme soulsilver
+./1screenhgss-cli-0.6-macos-arm64 mygame.nds --theme soulsilver
 ```
 
 The theme is chosen for you from the game — HeartGold or SoulSilver — and you can pick a
@@ -246,7 +246,7 @@ radar and signing the Trainer card still require touch.
 | you pick `SAC` or `POKéMON` | the bag or the party |
 | you confirm a move | the scene, immediately |
 
-In **v0.5**, the first press works as soon as the game accepts commands.
+The first press works as soon as the game accepts commands.
 Press **A** to choose the highlighted command. From **Fight**, press **Right**
 for Bag or **Down** for Pokémon. Either path takes two presses to reach Run.
 The cursor stops at the edges and remembers each battler's choice.

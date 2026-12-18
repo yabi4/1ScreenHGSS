@@ -105,13 +105,13 @@ for the system it runs on: a one-file `.exe` on Windows, an `.app` bundle and a 
 on macOS, an AppImage and a `.tar.gz` of the plain binary on Linux (the archive keeps the executable
 bit, which downloads lose). PyInstaller cannot cross-build, so
 `.github/workflows/release.yml` runs it on Windows, Ubuntu, and macOS on both Apple silicon
-and Intel. Push to `beta`, `battle-beta` or run it manually from Actions to get test builds.
+and Intel. Push to `0.6beta`, `beta`, `battle-beta` or run it manually from Actions to get test builds.
 
-The squash merge that first adds `docs/release-notes/v0.5.md` to `main`
+The squash merge that first adds `docs/release-notes/v0.6.md` to `main`
 triggers a fresh build of that commit. After all four platform builds pass,
-the workflow drafts **v0.5** with the patchers, screenshots, notes and SHA-256
+the workflow drafts **v0.6** with the patchers, Steam Deck installer, notes and SHA-256
 checksums. Review it under **Releases** before publishing. There is no need to
-push a separate v0.5 tag. Later pushes to `main` skip this step. Pushing a
+push a separate v0.6 tag. Later pushes to `main` skip this step. Pushing a
 `v*` tag still drafts a release if one doesn't already exist.
 
 ```bash

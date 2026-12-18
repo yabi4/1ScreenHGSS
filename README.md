@@ -1,11 +1,11 @@
 # 1ScreenHGSS
 
-Play **Pokémon HeartGold or SoulSilver** on a single screen. With **v0.5** you
+Play **Pokémon HeartGold or SoulSilver** on a single screen. With **v0.6** you
 can turn your own cartridge dump into a portable desktop game or a patched
 `.nds` for your emulator.
 
 [Download the patcher](https://github.com/yabi4/1ScreenHGSS/releases/latest) ·
-[Setup and controls](docs/USAGE.md) · [What's new in v0.5](docs/release-notes/v0.5.md)
+[Setup and controls](docs/USAGE.md) · [What's new in v0.6](docs/release-notes/v0.6.md)
 
 ![SoulSilver in Standalone at 1920 × 1080, with the Mt. Silver cave entrance visible to the left of the Pokémon Center](docs/img/standalone-widescreen.png)
 
@@ -102,7 +102,7 @@ Press **Select** for the badge case on the Trainer card, coin totals in
 Voltorb Flip, friend details in the Pal Pad, Apricorn descriptions, the Alph
 reference picture or the Dowsing Machine radar. Press it again to go back.
 
-The **v0.5** battle menu puts **Fight and Bag** above **Pokémon and Run**.
+The battle menu puts **Fight and Bag** above **Pokémon and Run**.
 The first press moves or confirms the highlight. From Fight, Right goes to Bag
 and Down goes to Pokémon. The [controls guide](docs/USAGE.md) describes the
 fallback for ROMs whose input code or labels do not match.
