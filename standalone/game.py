@@ -137,7 +137,30 @@ def apply_display(window, settings, was_fullscreen):
     settings.persist()
 
 
-def viewport(settings, bounds):
+class RenderBudget:
+    """Reduce 3D work under sustained load and recover cautiously."""
+
+    def __init__(self):
+        self.level = self.slow = self.fast = 0
+
+    def height(self, maximum):
+        return max(min(256, maximum), round(maximum * 0.75 ** self.level))
+
+    def record(self, elapsed, maximum):
+        # Count repeated expensive frames, ignoring isolated loading spikes.
+        # A step up costs about 1.8x the pixels, so require ample headroom.
+        self.slow = min(8, max(0, self.slow + (2 if elapsed * FPS > 0.92 else -1)))
+        self.fast = max(0, self.fast + (1 if elapsed * FPS < 0.62 else -4))
+        if self.slow >= 8 and self.height(maximum) > 256:
+            self.level += 1
+        elif self.level and self.fast >= 300:
+            self.level -= 1
+        else:
+            return
+        self.slow = self.fast = 0
+
+
+def viewport(settings, bounds, budget=None):
     """The extra scenery lies outside the original touchscreen coordinates."""
     # Rect.fit can lose a line to floating-point rounding (e.g. at 720p).
     ds = pg.Rect(0, 0, min(bounds.width, bounds.height * 4 // 3),
@@ -147,6 +170,8 @@ def viewport(settings, bounds):
     # Resolution controls pixel density. Use the window aspect for the
     # camera so cycling modes cannot change the field of view.
     height = settings.resolution[1]
+    if budget and settings.dynamic:
+        height = budget.height(height)
     width = height * 4 // 3 if target == ds else round(height * target.w / target.h)
     return ds, target, (width, height)
 
@@ -166,9 +191,18 @@ def present(screen, frame, view):
     # The native LCD is used when a 2D menu replaces the world. Preserve
     # its aspect ratio and keep it aligned with touch input.
     dest = target if size == requested else ds
-    if dest.size != screen.get_size():
-        screen.fill('black')
+    # Clear only the bars and scale straight into the window when SDL's
+    # channel order matches. Avoid a full-size allocation and second blit.
+    if dest.left or dest.right < screen.get_width():
+        screen.fill('black', (0, 0, dest.left, screen.get_height()))
+        screen.fill('black', (dest.right, 0, screen.get_width() - dest.right, screen.get_height()))
+    if dest.top or dest.bottom < screen.get_height():
+        screen.fill('black', (0, 0, screen.get_width(), dest.top))
+        screen.fill('black', (0, dest.bottom, screen.get_width(), screen.get_height() - dest.bottom))
     if size != dest.size:
+        if screen.get_bytesize() == 4 and screen.get_masks()[:3] == picture.get_masks()[:3]:
+            pg.transform.scale(picture, dest.size, screen.subsurface(dest))
+            return
         picture = pg.transform.scale(picture, dest.size)
     screen.blit(picture, dest)
 
@@ -200,6 +234,7 @@ def play(core, storage):
     overlay = Overlay(core.rom)
     window = create_window(desktop, storage.fullscreen)
     storage.persist()
+    budget = RenderBudget()
     controls = Controls()
     core.start(storage.previous)
     channel = audio_output()
@@ -215,6 +250,7 @@ def play(core, storage):
                 break
             if change == 'display':
                 apply_display(window, storage, was_fullscreen)
+                budget = RenderBudget()
             elif change == 'volume':
                 storage.persist()
             elif change in ('switch', 'new', 'reset'):
@@ -233,7 +269,7 @@ def play(core, storage):
                     # The surface may already have been invalidated by a
                     # resize. Recover the last frame from the paused core.
                     if core.frame:
-                        present(screen, core.frame, viewport(storage, screen.get_rect()))
+                        present(screen, core.frame, viewport(storage, screen.get_rect(), budget))
                     paused_frame = screen.copy()
                     paused_frame.fill((166, 166, 166), special_flags=pg.BLEND_RGB_MULT)
                 # Always use the original frozen image, even after several
@@ -249,7 +285,8 @@ def play(core, storage):
                 screen.blit(pause_view, (0, 0))
             else:
                 paused_frame = pause_view = None
-                view = viewport(storage, screen.get_rect())
+                view = viewport(storage, screen.get_rect(), budget)
+                started = time.monotonic()
                 core.run(buttons, pointer(view[0]), view[2])
                 audio_low = play_audio(channel, core.audio, storage.volume)
                 if time.monotonic() - saved >= 1:
@@ -264,6 +301,8 @@ def play(core, storage):
                 window.flip()
             deadline += 1 / FPS
             now = time.monotonic()
+            if not menu.page and storage.dynamic and core.frame[1] != ORIGINAL:
+                budget.record(now - started, storage.resolution[1])
             if deadline < now - 0.05 or (audio_low and deadline > now):
                 deadline = now
             time.sleep(max(0, deadline - now))

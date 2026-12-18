@@ -26,7 +26,7 @@ class PortableTest(unittest.TestCase):
         menu.press('menu')
         menu.press('accept')
         self.assertEqual(menu.rows(), [('Resolution', 'Original'),
-                                       ('Widescreen', 'OFF'), ('Fullscreen', 'OFF')])
+                                       ('Widescreen', 'OFF'), ('Fullscreen', 'OFF'), ('Dynamic resolution', 'ON')])
         self.assertIsNone(menu.press('left'))
         for size in [(1280, 800), (1920, 1080)]:
             self.assertEqual(menu.press('right'), 'display')
@@ -44,6 +44,31 @@ class PortableTest(unittest.TestCase):
         self.assertEqual(loaded.resolution, (1920, 1080))
         Menu(loaded, [(1280, 800)])
         self.assertEqual(loaded.resolution, ORIGINAL)
+
+    def test_dynamic_resolution(self):
+        from standalone import game
+        budget = game.RenderBudget()
+        s = self.storage
+        s.resolution = (1920, 1080)
+        s.widescreen = True
+        bounds = game.pg.Rect(0, 0, 1280, 720)
+        original = game.viewport(s, bounds)
+        budget.record(0.05, 1080)
+        self.assertEqual(game.viewport(s, bounds, budget), original)
+        for _ in range(3):
+            budget.record(0.02, 1080)
+        reduced = game.viewport(s, bounds, budget)
+        self.assertEqual(reduced[:2], original[:2])
+        self.assertEqual(reduced[2], (1440, 810))
+        self.assertEqual(budget.height(192), 192)
+        self.menu.open('Graphics', 3)
+        self.assertEqual(self.menu.press('accept'), 'display')
+        s.persist()
+        self.assertFalse(Storage(self.folder).dynamic)
+        self.assertEqual(game.viewport(s, bounds, budget), original)
+        for _ in range(300):
+            budget.record(0.007, 1080)
+        self.assertEqual(budget.height(1080), 1080)
 
     def test_volume_steps_and_navigation(self):
         menu = self.menu
