@@ -28,11 +28,38 @@ Security (or run `xattr -dr com.apple.quarantine 1ScreenHGSS-<version>.app`). Th
 command-line build. The command line takes exactly the arguments `patch.py` does, below:
 
 ```bash
-./1screenhgss-cli-0.5-macos-arm64 mygame.nds --theme soulsilver
+./1screenhgss-cli-0.6-macos-arm64 mygame.nds --theme soulsilver
 ```
 
 The theme is chosen for you from the game — HeartGold or SoulSilver — and you can pick a
 different one before pressing Patch.
+
+### Steam Deck installer
+
+1. Switch to Desktop Mode. Sign in to Steam at least once, then choose **Steam → Exit**.
+2. Download the separate **SteamDeck.AppImage**. In Dolphin, open its
+   **Properties → Permissions** and allow execution. Launch it directly.
+3. Choose your own HeartGold or SoulSilver ROM and a theme. If multiple
+   Steam accounts are present, select the account to receive the shortcut.
+4. Press **Install**. Once installation finishes, reopen Steam or return to
+   Gaming Mode. Find **Pokémon HeartGold (1ScreenHGSS)** or **Pokémon SoulSilver
+   (1ScreenHGSS)** under **Non-Steam**. Leave Proton compatibility off.
+
+The installer adds a cover, wide tile, banner, logo and icon from
+[SteamGridDB](STEAM_ARTWORK.md) to Steam.
+It uses the ROM's game code even if you choose another menu theme. All images
+are bundled for offline use. Run **Install** again to fill missing slots and replace the earlier
+installer’s generated artwork. Existing custom Steam images are kept.
+
+The installer creates a native Linux AppImage in
+`~/Games/1ScreenHGSS/HeartGold/` or `~/Games/1ScreenHGSS/SoulSilver/`.
+New installations use 1280 × 800, widescreen and fullscreen. To bring over
+an existing save, copy your 512 KiB `.sav` into the game's `saves/` folder
+and select it under **My Save**. Reinstalling the same game code replaces
+the AppImage and keeps your saves and settings. The installer backs up an
+existing Steam shortcut file as `shortcuts.vdf.1screenhgss.bak` before
+adding a shortcut. Remove the shortcut through Steam to uninstall, then
+back up your saves before deleting the game folder.
 
 ### Standalone
 
@@ -219,7 +246,7 @@ radar and signing the Trainer card still require touch.
 | you pick `SAC` or `POKéMON` | the bag or the party |
 | you confirm a move | the scene, immediately |
 
-In **v0.5**, the first press works as soon as the game accepts commands.
+The first press works as soon as the game accepts commands.
 Press **A** to choose the highlighted command. From **Fight**, press **Right**
 for Bag or **Down** for Pokémon. Either path takes two presses to reach Run.
 The cursor stops at the edges and remembers each battler's choice.

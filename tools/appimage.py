@@ -20,7 +20,10 @@ def download(url, digest):
     CACHE.mkdir(parents=True, exist_ok=True)
     path = CACHE / url.rsplit('/', 1)[1]
     if not path.exists():
-        with urllib.request.urlopen(url, timeout=90) as source:
+        request = urllib.request.Request(url, headers={
+            'User-Agent': '1ScreenHGSS (https://github.com/yabi4/1ScreenHGSS)'
+        })
+        with urllib.request.urlopen(request, timeout=90) as source:
             data = source.read()
     else:
         data = path.read_bytes()

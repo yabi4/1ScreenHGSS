@@ -1,5 +1,15 @@
 # Changelog
 
+## [`v0.6`](docs/release-notes/v0.6.md)
+
+- The new Steam Deck installer builds a native AppImage and adds a Non-Steam
+  shortcut with HeartGold or SoulSilver artwork. Reinstalling the same game
+  keeps saves, settings and custom artwork.
+- Standalone on Linux and Windows uses GPU compositing when available and
+  streams audio independently of frame rendering. Linux builds fix a graphics
+  driver compatibility issue on Steam Deck.
+- Standalone asks before exiting or switching saves and defaults to Cancel.
+
 ## `v0.5`
 
 - Standalone adds Volume between Graphics and My Save. Left and Right

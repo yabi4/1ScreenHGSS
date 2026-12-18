@@ -31,6 +31,7 @@ Things this has to get right, all easy to get wrong by accident:
 """
 
 import argparse
+import json
 import pathlib
 import platform
 import plistlib
@@ -95,9 +96,30 @@ def finish_app(app: pathlib.Path):
                    check=True, capture_output=True)
 
 
+def deck_artwork():
+    """Fetch the pinned SteamGridDB originals once per build machine."""
+    from appimage import download
+
+    manifest = ROOT / 'standalone/artwork.json'
+    flags = ['--add-data', f'{manifest}:standalone',
+             '--add-data', f'{ROOT / "docs/STEAM_ARTWORK.md"}:docs']
+    for game, slots in json.loads(manifest.read_text()).items():
+        directory = OUT / 'artwork' / game
+        directory.mkdir(parents=True, exist_ok=True)
+        for name, item in slots.items():
+            cached = download(item['url'], item['sha256'])
+            target = directory / (name + '.png')
+            shutil.copyfile(cached, target)
+            flags.extend(['--add-data', f'{target}:standalone/artwork/{game}'])
+    return flags
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--cli", action="store_true",
+    target = ap.add_mutually_exclusive_group()
+    target.add_argument("--steam-deck", action="store_true",
+                        help="build the separate Steam Deck installer on Linux x86-64")
+    target.add_argument("--cli", action="store_true",
                     help="build patch.py as a command-line program instead of the window")
     ap.add_argument("--reuse-player", action="store_true",
                     help="reuse the template from this job's preceding build on the same machine")
@@ -117,7 +139,12 @@ def main():
         sys.exit(f"missing {ico} or {png} - run tools/make_icon.py first")
 
     os_name, work = system(), OUT / "work"
-    if args.cli:
+    if args.steam_deck:
+        if os_name != "linux" or arch() != "x86_64":
+            ap.error("--steam-deck requires Linux x86-64")
+        name = f"1ScreenHGSS-{__version__}-SteamDeck"
+        script, mode = ROOT / "deck-installer.py", ["--onefile"]
+    elif args.cli:
         name = f"1screenhgss-cli-{__version__}-{os_name}-{arch()}"
         script, mode = ROOT / "patch.py", ["--onefile", "--console"]
     elif os_name == "macos":
@@ -154,6 +181,7 @@ def main():
         "--add-data", f"{player}{sep}player",
         "--add-data", f"{payload}{sep}onescreen/payload",
         "--add-data", f"{assets}{sep}assets",
+        *(deck_artwork() if args.steam_deck else []),
         *(["--icon", str(icon)] if icon else []),
         "--workpath", str(work),
         "--distpath", str(OUT),
@@ -183,7 +211,7 @@ def main():
         if os_name == "linux" and not args.cli:
             from appimage import appimage
             image = OUT / f"{name}.AppImage"
-            appimage(exe, image, arch(), "1ScreenHGSS Patcher")
+            appimage(exe, image, arch(), "1ScreenHGSS Installer" if args.steam_deck else "1ScreenHGSS Patcher")
             built.append(image)
         if os_name != "windows":
             # Downloads lose the executable bit - GitHub's artifact zips drop it -

@@ -1,0 +1,56 @@
+{
+  "HeartGold": {
+    "portrait": {
+      "url": "https://cdn2.steamgriddb.com/grid/851a915d9143a0a0a20344fc13d674ea.png",
+      "sha256": "7ad136b75aec8782a7ea1fc9e75d1164294837c92a4e2bcc4055ef5105cec113",
+      "previous": "8ac225dec17115bf61c3ae1993dea39c009142ddaa0cf1e56b5f6e3027fb0c2d"
+    },
+    "landscape": {
+      "url": "https://cdn2.steamgriddb.com/grid/701dc3cac6c4b87902414e3cde53b62e.png",
+      "sha256": "782021c71d11eab8af472897dd2b4dfea5314521c1dfcf77b65372e9d9ba5f85",
+      "previous": "8a41163e162e231a68f2950677bf36e2182156208db17402eb7c3d854cb90caa"
+    },
+    "hero": {
+      "url": "https://cdn2.steamgriddb.com/hero/c1148a444844fb7685611699b1b6b206.png",
+      "sha256": "07f98d8e4aef676276f6b973898bbfd8a0696492dc5b9ab2b73d1de9fda8a992",
+      "previous": "7b485ace99aeedd1cc610cf0c1b5d852a750e6719cbfe916a6bf33c3d6c39326"
+    },
+    "logo": {
+      "url": "https://cdn2.steamgriddb.com/logo/bf25356fd2a6e038f1a3a59c26687e80.png",
+      "sha256": "d239ae28fd242053fc2837172541d33a0fb89444f95e8f7d124f0ae4b7848ea1",
+      "previous": "0a2720e3e3bea0f5ed042337f8abf8291648b321fae84cccd5bba65c0cafe259"
+    },
+    "icon": {
+      "url": "https://cdn2.steamgriddb.com/icon/b91b1facf3b3a7890177f02ac188f14c.png",
+      "sha256": "f4f0c8271c5552cd1f14b855ca0361b5988e25feb757e5051c0863d2b20bd6af",
+      "previous": "9a12b1be1fd1f3b4856a56e61a61e564984178fed641b07239a4ef853cec82c4"
+    }
+  },
+  "SoulSilver": {
+    "portrait": {
+      "url": "https://cdn2.steamgriddb.com/grid/924386c0f19fd05b90b53a5d4c2e65c5.png",
+      "sha256": "e29e5c3cbcc90d89f4e151de15330370183036bd2d1c7d76fac66868e40efee3",
+      "previous": "ab042750932581e2f59102862a71997dc813a1fee4e4dfbbaedc38fdf191419a"
+    },
+    "landscape": {
+      "url": "https://cdn2.steamgriddb.com/grid/fa711375b23d470bc445a46e36d33173.png",
+      "sha256": "7d63db36eb1f50fbe08d750229d2a74e690a7bcab5615bed8bb5e6f8811b2aea",
+      "previous": "a1d5a820dd404653a5938cbc173a5f86ef0639cb97c7858185995839a4da98b4"
+    },
+    "hero": {
+      "url": "https://cdn2.steamgriddb.com/hero/86ca707ba8e9ddae8ebb65e4c14fd954.png",
+      "sha256": "016018ae76253e9a79da8fa091eb8aa3a34489194bc034f20d07144e4e646d77",
+      "previous": "ddf45aadded55e921a7fbf887982bc74642ff052c65cc9b83a4c56819b41ea0d"
+    },
+    "logo": {
+      "url": "https://cdn2.steamgriddb.com/logo/13d763a5838ca85acd2d4ff824ab03ea.png",
+      "sha256": "f3518fdde35cc494444c6a7c4eae039b1e6990e4223233851dcaa40a99f9cd5f",
+      "previous": "3146b61700f0e9ba11df606aafa31d531ac248af6814b9fec36f8ef50b861cb4"
+    },
+    "icon": {
+      "url": "https://cdn2.steamgriddb.com/icon/e22cb9d6bbb4c290a94e4fff4d68a831.png",
+      "sha256": "ac2f3048a05a2efbd2de7d76b22c4533e30d3b4f7eb8bf05d790e00e6065fba2",
+      "previous": "0646cbe8b2f7b4c15ccdae4c30bed67c6541807638e5bb9d0f43cdca6b592ef2"
+    }
+  }
+}

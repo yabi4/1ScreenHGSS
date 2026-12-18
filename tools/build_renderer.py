@@ -13,14 +13,14 @@ import pygame
 from appimage import CACHE, ROOT, download
 
 REVISION = 'd13ee949642113e8871d70e11a21832c0d170e0e'
-SOURCES = ('melonDS', 'frontend/merged.h', 'frontend/platform.cpp', 'frontend/host.h',
+SOURCES = ('melonDS', 'frontend/merged.h', 'frontend/gpucompose.h', 'frontend/platform.cpp', 'frontend/host.h',
            'tools/switch/embed.cmake', 'LICENSE', 'NOTICE')
-SOURCE_HASH = '7467353446ffb8ce585f7aaf58a70066fcda27658619783184d92707bdd82bc1'
+SOURCE_HASH = '33a54ba62b5e593074749423e4b8e9737846c494a3bb1f6438e1a8e8e79b8b8d'
 
 
 def sources(tmp):
     """Materialize only the core, compositor and their build inputs."""
-    archive = CACHE / f'fulldex-{REVISION}.zip'
+    archive = CACHE / f'fulldex-{REVISION}-gpu.zip'
     if not archive.exists():
         repo = tmp / 'repo'
 
@@ -59,6 +59,14 @@ def build_renderer(work, system):
     with tempfile.TemporaryDirectory() as folder:
         tmp = Path(folder)
         archive = sources(tmp)
+        # SetThreaded wakes the worker before its first RenderFrame. Treat
+        # that initial blank frame as identical, so a restarted console
+        # never draws the static polygon list left by the previous session.
+        header = tmp / 'fulldex/melonDS/src/GPU3D_Soft.h'
+        source = header.read_text()
+        if source.count('bool FrameIdentical;') != 1:
+            raise ValueError('Check the initial threaded frame in GPU3D_Soft.h')
+        header.write_text(source.replace('bool FrameIdentical;', 'bool FrameIdentical = true;'))
         with tarfile.open(sdl) as tar:
             headers = [m for m in tar if m.name.startswith('SDL2-2.32.10/include/')]
             tar.extractall(tmp, members=headers, filter='data')

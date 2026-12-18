@@ -11,3 +11,6 @@ pygame-ce==2.5.6
 # Native renderer build tools
 cmake==3.31.10
 ninja==1.13.2
+
+# Steam Deck installer and its shortcut tests.
+vdf==3.4

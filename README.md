@@ -1,16 +1,22 @@
 # 1ScreenHGSS
 
-Play **Pokémon HeartGold or SoulSilver** on a single screen. With **v0.5** you
+Play **Pokémon HeartGold or SoulSilver** on a single screen. With **v0.6** you
 can turn your own cartridge dump into a portable desktop game or a patched
 `.nds` for your emulator.
 
 [Download the patcher](https://github.com/yabi4/1ScreenHGSS/releases/latest) ·
-[Setup and controls](docs/USAGE.md) · [What's new in v0.5](docs/release-notes/v0.5.md)
+[Setup and controls](docs/USAGE.md) · [What's new in v0.6](docs/release-notes/v0.6.md)
 
 ![SoulSilver in Standalone at 1920 × 1080, with the Mt. Silver cave entrance visible to the left of the Pokémon Center](docs/img/standalone-widescreen.png)
 
 *SoulSilver at Mt. Silver, captured in Standalone at 1920 × 1080. Widescreen
 reveals more of the overworld on both sides while keeping the original proportions.*
+
+## Steam Deck installer
+
+In Desktop Mode, exit Steam and open the separate **SteamDeck AppImage**.
+Choose your ROM and theme, then press **Install**. Reopen Steam to find the
+game under **Non-Steam**. See the [Deck installation guide](docs/USAGE.md#steam-deck-installer).
 
 ## Choose your output
 
@@ -39,9 +45,9 @@ Use the arrows or D-pad to move, **Enter** or **A** to choose, and **Esc** or
 |---|---|
 | **Graphics** | On **Resolution**, press Left to lower or Right to raise the 3D rendering resolution, from **Original** (256 × 192 in 4:3) to the modes your display supports. Toggle **Widescreen** and **Fullscreen** independently. |
 | **Volume** | Press Left or Right to choose mute, 25%, 50% or 100%. The speaker shows an X for mute and one to three waves for the other levels. |
-| **My Save** | **New** asks before restarting in a fresh slot. **Select** switches to a save in `saves/` and remembers it for next time. Import a 512 KiB `.sav` by copying it into that folder. |
+| **My Save** | **New** asks before restarting in a fresh slot. **Select** asks before restarting with a different save in `saves/` and remembers the confirmed choice. Import a 512 KiB `.sav` by copying it into that folder. |
 | **RESET** | Restart the game with the current save. The confirmation opens on **Cancel**. |
-| **EXIT** | Close the game immediately. Save in-game first to keep your progress. |
+| **EXIT** | Confirm to close the game. Save in-game first to keep your progress. |
 
 Resolution changes the detail of the 3D scene while the window stays open.
 Sprites and 2D menus keep their original detail. For a view like the one above,
@@ -96,7 +102,7 @@ Press **Select** for the badge case on the Trainer card, coin totals in
 Voltorb Flip, friend details in the Pal Pad, Apricorn descriptions, the Alph
 reference picture or the Dowsing Machine radar. Press it again to go back.
 
-The **v0.5** battle menu puts **Fight and Bag** above **Pokémon and Run**.
+The battle menu puts **Fight and Bag** above **Pokémon and Run**.
 The first press moves or confirms the highlight. From Fight, Right goes to Bag
 and Down goes to Pokémon. The [controls guide](docs/USAGE.md) describes the
 fallback for ROMs whose input code or labels do not match.

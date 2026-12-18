@@ -24,7 +24,7 @@ jobs:
           python -m pip install unicorn ndspy
 
       - name: Byte-compile the patcher and tools
-        run: python -m compileall -q patch.py patch-gui.py onescreen tools
+        run: python -m compileall -q patch.py patch-gui.py patch_gui.py deck-installer.py onescreen standalone tools
 
       - name: Rebuild the payload
         run: python tools/make_payload.py

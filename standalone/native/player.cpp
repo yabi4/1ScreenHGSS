@@ -3,19 +3,26 @@
 #include <algorithm>
 #include <cstring>
 #include <ctime>
+#include <cstdlib>
 #include <memory>
 #include <vector>
+#include <string>
 
 #include "NDS.h"
 #include "GPU2D_Soft.h"
+#include "GPU3D_Soft.h"
 #include "GPU3D_Wide.h"
 #include "GPU3D_WideGpu.h"
 #ifdef OGLRENDERER_ENABLED
+extern std::string graphicsStatus;
 void startGraphics();
 void stopGraphics();
 #endif
 #include "host.h"
 #include "merged.h"
+#ifdef OGLRENDERER_ENABLED
+#include "gpucompose.h"
+#endif
 
 #ifdef _WIN32
 #define API extern "C" __declspec(dllexport)
@@ -40,6 +47,14 @@ constexpr unsigned SaveSize = 512 * 1024;
 std::unique_ptr<NDS> console;
 std::vector<u32> output;
 unsigned warmup;
+#ifdef OGLRENDERER_ENABLED
+SDL_Renderer* display;
+SDL_Texture* lcd;
+SDL_Texture* panel;
+std::unique_ptr<GpuCompositor> compositor;
+SDL_AudioDeviceID audio;
+SDL_Rect dsRect, worldRect;
+#endif
 u32 callbackAddress, fieldCallback;
 
 bool inField() {
@@ -110,15 +125,34 @@ const u32* picture(int& width, int& height) {
     }
     width = world.w;
     height = world.h;
+#ifdef OGLRENDERER_ENABLED
+    if (display) {
+        const auto& rect = Wide.ViewWidth > 256 ? worldRect : dsRect;
+        SDL_RenderSetViewport(display, &rect);
+        world.serial = Wide.FrontSerial;
+        compositor->Draw(scene, screens, rect.w, rect.h, false, &world);
+        SDL_RenderSetViewport(display, nullptr);
+        return top;
+    }
+#endif
     MergedCompose(scene, screens, width, height, output, false, &world);
     return output.data();
 }
 } // namespace
 
 API void player_close() {
+    // The DS worker reads polygons owned by this console. Join it before
+    // tearing down either the wide renderer or the cartridge.
+    if (console)
+        if (auto* soft = dynamic_cast<SoftRenderer*>(&console->GPU.GetRenderer3D()))
+            soft->SetThreaded(false, console->GPU);
     WideWait();
     WideShutdown();
 #ifdef OGLRENDERER_ENABLED
+    compositor.reset();
+    if (display) SDL_DestroyRenderer(display); // also frees the compositor textures
+    display = nullptr;
+    lcd = panel = nullptr;
     stopGraphics();
 #endif
     Wide = {};
@@ -139,10 +173,12 @@ API bool player_start(const u8* rom, u32 length, const u8* save, u32 callback, u
         Host::StopRequested = false;
         callbackAddress = callback;
         fieldCallback = field;
-        // Leave the small DS rasterizer synchronous. Its worker can reuse stale
-        // polygon pointers on a cartridge restart. Wide has its own workers.
         NDSArgs args;
+#if defined(__linux__) && defined(__x86_64__)
+        args.JIT->FastMemory = !std::getenv("SSR_JIT_NOFASTMEM");
+#else
         args.JIT->FastMemory = false;
+#endif
         console = std::make_unique<NDS>(std::move(args));
         console->SetNDSCart(std::move(cart));
         console->Reset();
@@ -152,6 +188,9 @@ API bool player_start(const u8* rom, u32 length, const u8* save, u32 callback, u
         console->RTC.SetDateTime(t.tm_year + 1900, t.tm_mon + 1, t.tm_mday,
                                  t.tm_hour, t.tm_min, t.tm_sec);
         console->Start();
+        if (!std::getenv("SSR_NO_RENDER_THREAD"))
+            if (auto* soft = dynamic_cast<SoftRenderer*>(&console->GPU.GetRenderer3D()))
+                soft->SetThreaded(true, console->GPU);
 #ifdef OGLRENDERER_ENABLED
         startGraphics();
 #endif
@@ -180,6 +219,15 @@ API const u32* player_frame(u32 buttons, int x, int y, int* width, int* height) 
         console->RunFrame();
         if (warmup) --warmup;
         if (Host::StopRequested) return nullptr;
+#ifdef OGLRENDERER_ENABLED
+        // Composition happens at presentation time so late frames can skip it.
+        if (display) {
+            *width = 256;
+            *height = 192;
+            auto& gpu = console->GPU;
+            return gpu.Framebuffer[gpu.FrontBuffer][0].get();
+        }
+#endif
         return picture(*width, *height);
     } catch (...) {
         return nullptr;
@@ -190,3 +238,98 @@ API int player_audio(s16* dst, int capacity) {
     auto& spu = console->SPU;
     return spu.ReadOutput(dst, std::min(capacity, spu.GetOutputSize()));
 }
+
+#ifdef OGLRENDERER_ENABLED
+API const char* player_graphics_status() {
+    return graphicsStatus.c_str();
+}
+
+API bool player_display(unsigned id) {
+    if (!WideGpuCurrent || display) return false;
+    display = SDL_CreateRenderer(SDL_GetWindowFromID(id), -1, SDL_RENDERER_ACCELERATED);
+    if (!display) {
+        graphicsStatus += std::string(" / SDL_CreateRenderer: ") + SDL_GetError();
+        return false;
+    }
+    lcd = SDL_CreateTexture(display, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, 256, 192);
+    if (!lcd) {
+        graphicsStatus += std::string(" / SDL_CreateTexture: ") + SDL_GetError();
+        SDL_DestroyRenderer(display);
+        display = nullptr;
+        return false;
+    }
+    SDL_SetTextureScaleMode(lcd, SDL_ScaleModeNearest);
+    compositor = std::make_unique<GpuCompositor>(display);
+    return true;
+}
+
+// A pause captures the current back buffer once. During play no pixels are
+// read back from the SDL renderer or copied through the Python window surface.
+API bool player_draw(int x, int y, int w, int h, bool wide, void* capture, int pitch, int rows) {
+    dsRect = {x, y, w, h};
+    worldRect = dsRect;
+    int rw, rh;
+    if (SDL_GetRendererOutputSize(display, &rw, &rh) != 0 || rw <= 0 || rh <= 0) return false;
+    if (wide) worldRect = {0, 0, rw, rh};
+    int width, height;
+    const auto* pixels = picture(width, height);
+    if (width == 256 && height == 192) {
+        SDL_SetRenderDrawColor(display, 0, 0, 0, 255);
+        SDL_RenderClear(display);
+        SDL_UpdateTexture(lcd, nullptr, pixels, 256 * 4);
+        SDL_RenderCopy(display, lcd, nullptr, &dsRect);
+    }
+    if (capture) {
+        if (pitch >= rw * 4 && rh <= rows)
+            SDL_RenderReadPixels(display, nullptr, SDL_PIXELFORMAT_ARGB8888, capture, pitch);
+    } else SDL_RenderPresent(display);
+    return width != 256 || height != 192;
+}
+
+API void player_overlay(const void* pixels, int w, int h, int pitch) {
+    if (pixels) {
+        if (panel) SDL_DestroyTexture(panel);
+        panel = SDL_CreateTexture(display, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, w, h);
+        if (panel) SDL_UpdateTexture(panel, nullptr, pixels, pitch);
+    }
+    if (!panel) return;
+    SDL_RenderCopy(display, panel, nullptr, nullptr);
+    SDL_RenderPresent(display);
+}
+
+API bool player_audio_open() {
+    if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) return false;
+    SDL_AudioSpec spec{};
+    spec.freq = 48000;
+    spec.format = AUDIO_S16SYS;
+    spec.channels = 2;
+    spec.samples = 1024;
+    audio = SDL_OpenAudioDevice(nullptr, 0, &spec, nullptr, 0);
+    if (!audio) SDL_QuitSubSystem(SDL_INIT_AUDIO);
+    return audio != 0;
+}
+
+API void player_audio_stop(bool close) {
+    SDL_PauseAudioDevice(audio, 1);
+    SDL_ClearQueuedAudio(audio);
+    if (close) {
+        SDL_CloseAudioDevice(audio);
+        audio = 0;
+        SDL_QuitSubSystem(SDL_INIT_AUDIO);
+    }
+}
+
+API bool player_queue(s16* samples, int count, int volume) {
+    // Stereo S16 frames. Prime ~85 ms once, then let SDL consume one
+    // continuous stream even when the game stops drawing the 3D world.
+    const auto queued = SDL_GetQueuedAudioSize(audio) / 4;
+    if (volume != 100)
+        for (int i = 0; i < count * 2; ++i) samples[i] = samples[i] * volume / 100;
+    if (queued < 9600) SDL_QueueAudio(audio, samples, count * 4);
+    if (SDL_GetAudioDeviceStatus(audio) == SDL_AUDIO_PAUSED) {
+        if (queued + count >= 4096) SDL_PauseAudioDevice(audio, 0);
+        return false;
+    }
+    return queued < 1536;
+}
+#endif

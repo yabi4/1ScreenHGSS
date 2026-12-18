@@ -76,11 +76,14 @@ class Controls:
         return action, buttons & ~self.blocked
 
 
+MIXER_FRAMES = 1024
+
+
 def audio_output():
     # SDL's first enumerated device can be an unused HDMI port. Let the
     # mixer open the system default and convert to the hardware sample rate.
     try:
-        pg.mixer.init(frequency=AUDIO_RATE, size=-16, channels=2, buffer=512, allowedchanges=0)
+        pg.mixer.init(frequency=AUDIO_RATE, size=-16, channels=2, buffer=MIXER_FRAMES, allowedchanges=0)
         return pg.mixer.Channel(0)
     except pg.error as exc:
         print(f'Audio unavailable: {exc}', file=sys.stderr)
@@ -88,24 +91,25 @@ def audio_output():
 
 
 def play_audio(channel, samples, volume=100):
-    # Queue about two emulated frames at a time. Keep the next buffer ready
-    # across display jitter without letting delayed sound pile up.
     if channel is None or volume == 0:
         samples.clear()
-        return
-    chunk = 4 * 1536  # stereo PCM, two bytes per channel
-    if len(samples) < chunk:
-        return
-    if channel.get_queue() is not None:
-        if len(samples) < 3 * chunk:
-            return
-        # Recover a stalled mixer without replaying a backlog.
-        channel.stop()
-        del samples[:-chunk]
-    sound = pg.mixer.Sound(buffer=bytes(samples))
-    sound.set_volume(volume / 100)
-    channel.queue(sound)
-    samples.clear()
+        return False
+    # Prime five callbacks (~107 ms) after startup, pause or underrun.
+    # Keep blocks aligned to the mixer and retain partial PCM for next time.
+    callback = MIXER_FRAMES * 4  # stereo int16
+    if not channel.get_busy() and len(samples) < 5 * callback:
+        return False
+    while len(samples) >= 2 * callback and channel.get_queue() is None:
+        count = 2 * callback
+        sound = pg.mixer.Sound(buffer=bytes(samples[:count]))
+        sound.set_volume(volume / 100)
+        channel.queue(sound)
+        del samples[:count]
+    # Bound latency if the device stalls without cutting off playing audio.
+    if len(samples) > 4 * callback:
+        del samples[:-4 * callback]
+    # If the device clock gets ahead, start the next frame without sleeping.
+    return channel.get_queue() is None
 
 
 def create_window(desktop, fullscreen):
@@ -131,6 +135,46 @@ def apply_display(window, settings, was_fullscreen):
         else:
             window.set_windowed()
     settings.persist()
+
+
+class PerformanceLog:
+    """Optional local frame timings. Only enabled by a file beside the game."""
+
+    def __init__(self, path):
+        self.file = None
+        if path.is_file() and not path.is_symlink():
+            try:
+                self.file = path.open('w', encoding='utf-8', buffering=1)
+            except OSError:
+                pass
+        self.frames = []
+
+    def write(self, line):
+        if self.file:
+            try:
+                self.file.write(line + '\n')
+            except OSError:
+                self.close()
+
+    def close(self):
+        if self.file:
+            try:
+                self.file.close()
+            except OSError:
+                pass
+            self.file = None
+
+    def record(self, start, emulated, end, size, skipped, low):
+        self.frames.append((start, emulated - start, end - emulated, skipped, low))
+        if len(self.frames) < 180:
+            return
+        times, core, draw, skips, audio = zip(*self.frames)
+        fps = 179 / max(0.001, times[-1] - times[0])
+        self.write(f'{size[0]}x{size[1]} emulated_fps={fps:.1f} '
+                   f'core_p95_ms={sorted(core)[170]*1000:.1f} '
+                   f'display_p95_ms={sorted(draw)[170]*1000:.1f} '
+                   f'skipped={sum(skips)} audio_low={sum(audio)}')
+        self.frames.clear()
 
 
 def viewport(settings, bounds):
@@ -162,9 +206,18 @@ def present(screen, frame, view):
     # The native LCD is used when a 2D menu replaces the world. Preserve
     # its aspect ratio and keep it aligned with touch input.
     dest = target if size == requested else ds
-    if dest.size != screen.get_size():
-        screen.fill('black')
+    # Clear only the bars and scale straight into the window when SDL's
+    # channel order matches. Avoid a full-size allocation and second blit.
+    if dest.left or dest.right < screen.get_width():
+        screen.fill('black', (0, 0, dest.left, screen.get_height()))
+        screen.fill('black', (dest.right, 0, screen.get_width() - dest.right, screen.get_height()))
+    if dest.top or dest.bottom < screen.get_height():
+        screen.fill('black', (0, 0, screen.get_width(), dest.top))
+        screen.fill('black', (0, dest.bottom, screen.get_width(), screen.get_height() - dest.bottom))
     if size != dest.size:
+        if screen.get_bytesize() == 4 and screen.get_masks()[:3] == picture.get_masks()[:3]:
+            pg.transform.scale(picture, dest.size, screen.subsurface(dest))
+            return
         picture = pg.transform.scale(picture, dest.size)
     screen.blit(picture, dest)
 
@@ -178,7 +231,7 @@ def restart(core, storage, menu, action):
     elif action == 'new':
         name = storage.create()
     else:
-        name = menu.names[menu.index]
+        name = menu.pending_save
     data = storage.read(name)
     core.close()
     core.start(data)
@@ -198,9 +251,18 @@ def play(core, storage):
     storage.persist()
     controls = Controls()
     core.start(storage.previous)
-    channel = audio_output()
+    accelerated = core.native_sdl and core.lib.player_display(window.id)
+    queued = core.native_sdl and core.lib.player_audio_open()
+    channel = None if queued else audio_output()
+    timings = PerformanceLog(storage.file.with_name('performance.log'))
+    timings.write(f'driver={pg.display.get_driver()} world_gpu={core.gpu} '
+                  f'gpu_compositor={accelerated} queued_audio={queued}')
+    if timings.file and core.native_sdl:
+        status = core.lib.player_graphics_status().decode('utf-8', errors='replace')
+        timings.write('graphics=' + ' '.join(status.splitlines()))
     paused_frame = pause_view = None
     try:
+        skipped = False
         deadline = saved = time.monotonic()
         while True:
             action, buttons = controls.poll(menu.page)
@@ -214,51 +276,88 @@ def play(core, storage):
                 storage.persist()
             elif change in ('switch', 'new', 'reset'):
                 restart(core, storage, menu, change)
+                accelerated = core.native_sdl and core.lib.player_display(window.id)
+                deadline = time.monotonic()
 
             # A resize or borderless toggle can invalidate SDL's old surface.
-            screen = window.get_surface()
+            screen = None if accelerated else window.get_surface()
+            bounds = pg.Rect((0, 0), window.size) if accelerated else screen.get_rect()
+            audio_low = False
             if menu.page:
+                skipped = False
                 if paused_frame is None:
+                    timings.frames.clear()
                     core.audio.clear()
-                    if channel is not None:
+                    if queued:
+                        core.lib.player_audio_stop(False)
+                    elif channel is not None:
                         channel.stop()
                     # The surface may already have been invalidated by a
                     # resize. Recover the last frame from the paused core.
+                    paused_frame = pg.Surface(bounds.size, depth=32)
                     if core.frame:
-                        present(screen, core.frame, viewport(storage, screen.get_rect()))
-                    paused_frame = screen.copy()
+                        view = viewport(storage, bounds)
+                        if accelerated:
+                            core.draw(view, paused_frame)
+                        else:
+                            present(paused_frame, core.frame, view)
                     paused_frame.fill((166, 166, 166), special_flags=pg.BLEND_RGB_MULT)
                 # Always use the original frozen image, even after several
                 # settings changes. No emulation or input reaches the game.
-                if action or pause_view is None or pause_view.get_size() != screen.get_size():
-                    pause_view = pg.Surface(screen.get_size())
-                    dest = paused_frame.get_rect().fit(screen.get_rect())
+                redraw = action or pause_view is None or pause_view.get_size() != bounds.size
+                if redraw:
+                    pause_view = pg.Surface(bounds.size, depth=32)
+                    dest = paused_frame.get_rect().fit(bounds)
                     if dest.size == paused_frame.get_size():
                         pause_view.blit(paused_frame, dest)
                     else:
                         pg.transform.scale(paused_frame, dest.size, pause_view.subsurface(dest))
                     overlay.draw(pause_view, menu)
-                screen.blit(pause_view, (0, 0))
+                if accelerated:
+                    core.lib.player_overlay(pause_view._pixels_address if redraw else None,
+                                            *bounds.size, pause_view.get_pitch())
+                else:
+                    screen.blit(pause_view, (0, 0))
             else:
                 paused_frame = pause_view = None
-                view = viewport(storage, screen.get_rect())
-                core.run(buttons, pointer(view[0]), view[2])
-                play_audio(channel, core.audio, storage.volume)
-                if time.monotonic() - saved >= 1:
+                view = viewport(storage, bounds)
+                started = time.monotonic()
+                audio_low = core.run(buttons, pointer(view[0]), view[2], storage.volume if queued else None)
+                if not queued:
+                    audio_low = play_audio(channel, core.audio, storage.volume)
+                emulated = time.monotonic()
+                if emulated - saved >= 1:
                     storage.flush(core.snapshot())
                     saved = time.monotonic()
-                present(screen, core.frame, view)
-            window.flip()
+                # Catch up on emulation and audio after a slow frame. Skip
+                # at most one consecutive scale/blit/flip, never game input.
+                skipped = not skipped and time.monotonic() >= deadline + 1 / FPS
+                if not skipped:
+                    if accelerated:
+                        core.draw(view)
+                    else:
+                        present(screen, core.frame, view)
+            if not skipped and not accelerated:
+                window.flip()
             deadline += 1 / FPS
             now = time.monotonic()
-            if deadline < now - 0.05:
+            if timings.file and not menu.page:
+                timings.record(started, emulated, now, view[2], skipped, audio_low)
+            if deadline < now - 0.05 or (audio_low and deadline > now):
                 deadline = now
             time.sleep(max(0, deadline - now))
     finally:
-        if channel is not None:
+        timings.close()
+        if queued:
+            core.lib.player_audio_stop(True)
+        elif channel is not None:
             pg.mixer.quit()
         if core.loaded:
-            storage.flush(core.snapshot())
+            try:
+                storage.flush(core.snapshot())
+            finally:
+                # Destroy SDL renderer resources while the window still exists.
+                core.close()
 
 
 def main():

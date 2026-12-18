@@ -9,7 +9,7 @@ every offset the hook uses onto the full decompilation.
 
 ```
 patch.py              user-facing CLI
-patch-gui.py          user-facing window (tkinter); tools/build_exe.py freezes it
+patch_gui.py          shared window for patch-gui.py and deck-installer.py
 onescreen/            the patcher itself - no devkitARM needed
   sites.py            finds and rewrites POWCNT1 display-routing sites
   table.py            which sites to flip, which to leave alone
@@ -105,19 +105,20 @@ for the system it runs on: a one-file `.exe` on Windows, an `.app` bundle and a 
 on macOS, an AppImage and a `.tar.gz` of the plain binary on Linux (the archive keeps the executable
 bit, which downloads lose). PyInstaller cannot cross-build, so
 `.github/workflows/release.yml` runs it on Windows, Ubuntu, and macOS on both Apple silicon
-and Intel. Push to `beta`, `battle-beta` or run it manually from Actions to get test builds.
+and Intel. Push to `0.6beta`, `beta`, `battle-beta` or run it manually from Actions to get test builds.
 
-The squash merge that first adds `docs/release-notes/v0.5.md` to `main`
+The squash merge that first adds `docs/release-notes/v0.6.md` to `main`
 triggers a fresh build of that commit. After all four platform builds pass,
-the workflow drafts **v0.5** with the patchers, screenshots, notes and SHA-256
+the workflow drafts **v0.6** with the patchers, Steam Deck installer, notes and SHA-256
 checksums. Review it under **Releases** before publishing. There is no need to
-push a separate v0.5 tag. Later pushes to `main` skip this step. Pushing a
+push a separate v0.6 tag. Later pushes to `main` skip this step. Pushing a
 `v*` tag still drafts a release if one doesn't already exist.
 
 ```bash
 pip install -r requirements-build.txt
 python tools/build_exe.py          # the window
 python tools/build_exe.py --cli    # the command line
+python tools/build_exe.py --steam-deck --reuse-player  # after the Linux x86-64 build
 ```
 
 Use a Python with **Tk 8.6**. Apple's `/usr/bin/python3` has the deprecated Tk 8.5, and
@@ -246,3 +247,12 @@ In rough order of preference:
   swap does not survive; the hook re-applies it every frame while the menu is up.
 - Emulator input needs a real hold (~100 ms). Synthetic presses shorter than a frame are
   missed entirely, and a lost key-up leaves a direction stuck down forever.
+
+
+### Steam Deck artwork
+
+The Deck build downloads the [SteamGridDB assets](STEAM_ARTWORK.md) listed
+in `standalone/artwork.json`, checks SHA-256 and stages them in
+`dist-gui/artwork/`. Build once before running the installer from source.
+The packaged installer needs no network access. The `previous` hashes identify
+the generated images from the first installer for safe upgrades.
