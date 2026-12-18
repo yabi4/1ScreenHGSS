@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <memory>
 #include <vector>
+#include <string>
 
 #include "NDS.h"
 #include "GPU2D_Soft.h"
@@ -13,6 +14,7 @@
 #include "GPU3D_Wide.h"
 #include "GPU3D_WideGpu.h"
 #ifdef OGLRENDERER_ENABLED
+extern std::string graphicsStatus;
 void startGraphics();
 void stopGraphics();
 #endif
@@ -238,12 +240,20 @@ API int player_audio(s16* dst, int capacity) {
 }
 
 #ifdef OGLRENDERER_ENABLED
+API const char* player_graphics_status() {
+    return graphicsStatus.c_str();
+}
+
 API bool player_display(unsigned id) {
     if (!WideGpuCurrent || display) return false;
     display = SDL_CreateRenderer(SDL_GetWindowFromID(id), -1, SDL_RENDERER_ACCELERATED);
-    if (!display) return false;
+    if (!display) {
+        graphicsStatus += std::string(" / SDL_CreateRenderer: ") + SDL_GetError();
+        return false;
+    }
     lcd = SDL_CreateTexture(display, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, 256, 192);
     if (!lcd) {
+        graphicsStatus += std::string(" / SDL_CreateTexture: ") + SDL_GetError();
         SDL_DestroyRenderer(display);
         display = nullptr;
         return false;

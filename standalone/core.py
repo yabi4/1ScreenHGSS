@@ -54,6 +54,8 @@ class Core:
         lib.player_audio.restype = c.c_int
         self.native_sdl = hasattr(lib, 'player_display')
         if self.native_sdl:
+            lib.player_graphics_status.argtypes = []
+            lib.player_graphics_status.restype = c.c_char_p
             lib.player_display.argtypes = [c.c_uint]
             lib.player_display.restype = c.c_bool
             lib.player_draw.argtypes = [c.c_int] * 4 + [c.c_bool, c.c_void_p, c.c_int, c.c_int]

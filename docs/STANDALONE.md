@@ -42,7 +42,8 @@ launching. The player replaces its contents on each launch. Delete the file
 to disable logging. No data is sent anywhere.
 
 The first line reports the SDL video driver and whether GPU rendering,
-GPU composition and queued audio started. Each subsequent line summarizes
+GPU composition and queued audio started. On Linux and Windows the next
+line identifies the OpenGL renderer or the startup failure. Each timing line summarizes
 180 gameplay frames. The dimensions are the requested 3D size. The two
 95th-percentile times measure emulation and audio submission, then display
 work including any save check. A frame has about 16.7 ms available.

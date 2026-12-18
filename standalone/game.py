@@ -283,6 +283,9 @@ def play(core, storage):
     timings = PerformanceLog(storage.file.with_name('performance.log'))
     timings.write(f'driver={pg.display.get_driver()} world_gpu={core.gpu} '
                   f'gpu_compositor={accelerated} queued_audio={queued}')
+    if timings.file and core.native_sdl:
+        status = core.lib.player_graphics_status().decode('utf-8', errors='replace')
+        timings.write('graphics=' + ' '.join(status.splitlines()))
     paused_frame = pause_view = None
     try:
         skipped = False
