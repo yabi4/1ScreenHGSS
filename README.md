@@ -44,7 +44,7 @@ Use the arrows or D-pad to move, **Enter** or **A** to choose, and **Esc** or
 | **EXIT** | Confirm to close the game. Save in-game first to keep your progress. |
 
 Resolution changes the detail of the 3D scene while the window stays open.
-**Dynamic resolution** is on by default. It lowers 3D detail when frames
+**Dynamic resolution** is optional and off by default. It lowers 3D detail when frames
 repeatedly run slow and restores it as performance allows. Turn it off in
 **Graphics** to keep the selected resolution fixed.
 Sprites and 2D menus keep their original detail. For a view like the one above,

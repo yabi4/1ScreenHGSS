@@ -39,7 +39,7 @@ class Storage:
         if volume == 75:
             volume = 50
         self.volume = volume if type(volume) is int and volume in VOLUMES else 100
-        self.dynamic = values.get('dynamic') is not False
+        self.dynamic = values.get('dynamic') is True
         self.fullscreen = values.get('fullscreen') is True
         self.widescreen = values.get('widescreen') is True
         resolution = values.get('resolution')

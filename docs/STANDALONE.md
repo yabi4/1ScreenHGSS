@@ -14,7 +14,10 @@ standard hook, the player identifies the field using the callback addresses
 already in the patch. It only reads this state. With a custom hookless build
 the player relies on the visible 3D layer alone.
 
-Linux and Windows try OpenGL 4.3 for the world. The multithreaded CPU renderer
+Linux and Windows try OpenGL 4.3 for the world and use FullDex’s
+[GPU compositor](https://github.com/mamesj/fulldex/blob/d13ee949642113e8871d70e11a21832c0d170e0e/frontend/gpucompose.h)
+to combine it with the DS layers through SDL. Audio streams through SDL’s
+device queue, with the pygame mixer as a fallback. The multithreaded CPU renderer
 also works without that graphics support and on macOS. Set
 `ONESCREEN_SOFTWARE=1` before launching to force the CPU path. If the game
 runs slowly at high resolutions, lower **Graphics → Resolution**.
@@ -25,8 +28,8 @@ The combined player is distributed under GPL-3.0-or-later. FullDex by mamesj
 is derived from [ssrecomp](https://github.com/ClickingMaster/ssrecomp) and
 [melonDS](https://github.com/melonDS-emu/melonDS). The player bundles the
 upstream source files, LICENSE and NOTICE in
-`fulldex-d13ee949642113e8871d70e11a21832c0d170e0e.zip`. The host adapter and
-build scripts are in [1ScreenHGSS](https://github.com/yabi4/1ScreenHGSS/tree/v0.5).
+`fulldex-d13ee949642113e8871d70e11a21832c0d170e0e-gpu.zip`. The host adapter and
+build scripts are in [1ScreenHGSS](https://github.com/yabi4/1ScreenHGSS/tree/0.6beta).
 See [the build instructions](DEVELOPMENT.md#standalone-player) to reproduce it.
 
 The frontend uses [pygame-ce 2.5.6](https://github.com/pygame-community/pygame-ce/tree/2.5.6)

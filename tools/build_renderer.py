@@ -13,14 +13,14 @@ import pygame
 from appimage import CACHE, ROOT, download
 
 REVISION = 'd13ee949642113e8871d70e11a21832c0d170e0e'
-SOURCES = ('melonDS', 'frontend/merged.h', 'frontend/platform.cpp', 'frontend/host.h',
+SOURCES = ('melonDS', 'frontend/merged.h', 'frontend/gpucompose.h', 'frontend/platform.cpp', 'frontend/host.h',
            'tools/switch/embed.cmake', 'LICENSE', 'NOTICE')
-SOURCE_HASH = '7467353446ffb8ce585f7aaf58a70066fcda27658619783184d92707bdd82bc1'
+SOURCE_HASH = '33a54ba62b5e593074749423e4b8e9737846c494a3bb1f6438e1a8e8e79b8b8d'
 
 
 def sources(tmp):
     """Materialize only the core, compositor and their build inputs."""
-    archive = CACHE / f'fulldex-{REVISION}.zip'
+    archive = CACHE / f'fulldex-{REVISION}-gpu.zip'
     if not archive.exists():
         repo = tmp / 'repo'
 

@@ -52,6 +52,20 @@ class Core:
         lib.player_frame.restype = c.c_void_p
         lib.player_audio.argtypes = [c.POINTER(c.c_int16), c.c_int]
         lib.player_audio.restype = c.c_int
+        self.native_sdl = hasattr(lib, 'player_display')
+        if self.native_sdl:
+            lib.player_display.argtypes = [c.c_uint]
+            lib.player_display.restype = c.c_bool
+            lib.player_draw.argtypes = [c.c_int] * 4 + [c.c_bool, c.c_void_p, c.c_int, c.c_int]
+            lib.player_draw.restype = c.c_bool
+            lib.player_overlay.argtypes = [c.c_void_p, c.c_int, c.c_int, c.c_int]
+            lib.player_overlay.restype = None
+            lib.player_audio_open.argtypes = []
+            lib.player_audio_open.restype = c.c_bool
+            lib.player_audio_stop.argtypes = [c.c_bool]
+            lib.player_audio_stop.restype = None
+            lib.player_queue.argtypes = [c.POINTER(c.c_int16), c.c_int, c.c_int]
+            lib.player_queue.restype = c.c_bool
         self.rom = rom
         self.addresses = field_addresses(rom)
         self.loaded = False
@@ -71,7 +85,12 @@ class Core:
     def snapshot(self):
         return c.string_at(self.lib.player_save(), SAVE_BYTES)
 
-    def run(self, buttons, pointer, size):
+    def draw(self, view, capture=None):
+        ds, target, _ = view
+        buffer = (capture._pixels_address, capture.get_pitch(), capture.get_height()) if capture else (None, 0, 0)
+        return self.lib.player_draw(*ds, ds != target, *buffer)
+
+    def run(self, buttons, pointer, size, volume=None):
         keys = sum(1 << bit for i, bit in enumerate(KEY_BITS) if buttons & (1 << i))
         width, height = map(c.c_int, size)
         pixels = self.lib.player_frame(keys, *pointer, c.byref(width), c.byref(height))
@@ -82,6 +101,8 @@ class Core:
         shape = width.value, height.value
         self.frame = ((c.c_ubyte * (shape[0] * shape[1] * 4)).from_address(pixels), shape)
         count = self.lib.player_audio(self.samples, len(self.samples) // 2)
+        if volume is not None:
+            return self.lib.player_queue(self.samples, count, volume)
         self.audio.extend(c.string_at(self.samples, count * 4))
 
     def close(self):

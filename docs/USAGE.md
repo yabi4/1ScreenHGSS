@@ -60,7 +60,7 @@ to resize it. Changes to the rendering take effect when you resume.
   field of view. Original uses 192 lines. The selected mode sets the 3D render
   height and the width follows the view. In a 16:9 window at 1080p the field
   renders at 1440 × 1080 in 4:3 or 1920 × 1080 with Widescreen on.
-- **Dynamic resolution** (on by default) uses the selected resolution as a
+- **Dynamic resolution** (off by default) uses the selected resolution as a
   ceiling. During sustained slowdowns it reduces 3D detail in steps, then
   raises it again when there is enough time to render more pixels. Turn it
   off for fixed resolution. Original stays at 192 lines either way.

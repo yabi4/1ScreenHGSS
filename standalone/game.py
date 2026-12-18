@@ -237,7 +237,9 @@ def play(core, storage):
     budget = RenderBudget()
     controls = Controls()
     core.start(storage.previous)
-    channel = audio_output()
+    accelerated = core.native_sdl and core.lib.player_display(window.id)
+    queued = core.native_sdl and core.lib.player_audio_open()
+    channel = None if queued else audio_output()
     paused_frame = pause_view = None
     try:
         skipped = False
@@ -255,40 +257,55 @@ def play(core, storage):
                 storage.persist()
             elif change in ('switch', 'new', 'reset'):
                 restart(core, storage, menu, change)
+                accelerated = core.native_sdl and core.lib.player_display(window.id)
                 deadline = time.monotonic()
 
             # A resize or borderless toggle can invalidate SDL's old surface.
-            screen = window.get_surface()
+            screen = None if accelerated else window.get_surface()
+            bounds = pg.Rect((0, 0), window.size) if accelerated else screen.get_rect()
+            rendered_3d = False
             audio_low = False
             if menu.page:
                 skipped = False
                 if paused_frame is None:
                     core.audio.clear()
-                    if channel is not None:
+                    if queued:
+                        core.lib.player_audio_stop(False)
+                    elif channel is not None:
                         channel.stop()
                     # The surface may already have been invalidated by a
                     # resize. Recover the last frame from the paused core.
+                    paused_frame = pg.Surface(bounds.size, depth=32)
                     if core.frame:
-                        present(screen, core.frame, viewport(storage, screen.get_rect(), budget))
-                    paused_frame = screen.copy()
+                        view = viewport(storage, bounds, budget)
+                        if accelerated:
+                            core.draw(view, paused_frame)
+                        else:
+                            present(paused_frame, core.frame, view)
                     paused_frame.fill((166, 166, 166), special_flags=pg.BLEND_RGB_MULT)
                 # Always use the original frozen image, even after several
                 # settings changes. No emulation or input reaches the game.
-                if action or pause_view is None or pause_view.get_size() != screen.get_size():
-                    pause_view = pg.Surface(screen.get_size())
-                    dest = paused_frame.get_rect().fit(screen.get_rect())
+                redraw = action or pause_view is None or pause_view.get_size() != bounds.size
+                if redraw:
+                    pause_view = pg.Surface(bounds.size, depth=32)
+                    dest = paused_frame.get_rect().fit(bounds)
                     if dest.size == paused_frame.get_size():
                         pause_view.blit(paused_frame, dest)
                     else:
                         pg.transform.scale(paused_frame, dest.size, pause_view.subsurface(dest))
                     overlay.draw(pause_view, menu)
-                screen.blit(pause_view, (0, 0))
+                if accelerated:
+                    core.lib.player_overlay(pause_view._pixels_address if redraw else None,
+                                            *bounds.size, pause_view.get_pitch())
+                else:
+                    screen.blit(pause_view, (0, 0))
             else:
                 paused_frame = pause_view = None
-                view = viewport(storage, screen.get_rect(), budget)
+                view = viewport(storage, bounds, budget)
                 started = time.monotonic()
-                core.run(buttons, pointer(view[0]), view[2])
-                audio_low = play_audio(channel, core.audio, storage.volume)
+                audio_low = core.run(buttons, pointer(view[0]), view[2], storage.volume if queued else None)
+                if not queued:
+                    audio_low = play_audio(channel, core.audio, storage.volume)
                 if time.monotonic() - saved >= 1:
                     storage.flush(core.snapshot())
                     saved = time.monotonic()
@@ -296,21 +313,31 @@ def play(core, storage):
                 # at most one consecutive scale/blit/flip, never game input.
                 skipped = not skipped and time.monotonic() >= deadline + 1 / FPS
                 if not skipped:
-                    present(screen, core.frame, view)
-            if not skipped:
+                    if accelerated:
+                        rendered_3d = core.draw(view)
+                    else:
+                        present(screen, core.frame, view)
+                        rendered_3d = core.frame[1] != ORIGINAL
+            if not skipped and not accelerated:
                 window.flip()
             deadline += 1 / FPS
             now = time.monotonic()
-            if not menu.page and storage.dynamic and core.frame[1] != ORIGINAL:
+            if storage.dynamic and rendered_3d:
                 budget.record(now - started, storage.resolution[1])
             if deadline < now - 0.05 or (audio_low and deadline > now):
                 deadline = now
             time.sleep(max(0, deadline - now))
     finally:
-        if channel is not None:
+        if queued:
+            core.lib.player_audio_stop(True)
+        elif channel is not None:
             pg.mixer.quit()
         if core.loaded:
-            storage.flush(core.snapshot())
+            try:
+                storage.flush(core.snapshot())
+            finally:
+                # Destroy SDL renderer resources while the window still exists.
+                core.close()
 
 
 def main():

@@ -26,7 +26,7 @@ class PortableTest(unittest.TestCase):
         menu.press('menu')
         menu.press('accept')
         self.assertEqual(menu.rows(), [('Resolution', 'Original'),
-                                       ('Widescreen', 'OFF'), ('Fullscreen', 'OFF'), ('Dynamic resolution', 'ON')])
+                                       ('Widescreen', 'OFF'), ('Fullscreen', 'OFF'), ('Dynamic resolution', 'OFF')])
         self.assertIsNone(menu.press('left'))
         for size in [(1280, 800), (1920, 1080)]:
             self.assertEqual(menu.press('right'), 'display')
@@ -47,6 +47,8 @@ class PortableTest(unittest.TestCase):
 
     def test_dynamic_resolution(self):
         from standalone import game
+        self.menu.open('Graphics', 3)
+        self.assertEqual(self.menu.press('accept'), 'display')
         budget = game.RenderBudget()
         s = self.storage
         s.resolution = (1920, 1080)
@@ -112,6 +114,24 @@ class PortableTest(unittest.TestCase):
         for value in (False, None, 30, -25, 125, '50'):
             self.storage.file.write_text(json.dumps({'volume': value}))
             self.assertEqual(Storage(self.folder).volume, 100)
+
+    def test_native_audio_continues_across_x_menu(self):
+        import ctypes as c
+        from unittest.mock import Mock
+        from standalone.core import Core
+        lib = Mock()
+        pixels = (c.c_uint32 * (256 * 192))()
+        lib.player_frame.return_value = c.addressof(pixels)
+        lib.player_audio.return_value = 802
+        lib.player_queue.return_value = False
+        with patch('standalone.core.c.CDLL', return_value=lib):
+            core = Core('test', b'')
+        for buttons in (0, 1 << 9, 0, 1, 0):
+            self.assertFalse(core.run(buttons, (-1, -1), ORIGINAL, 50))
+            lib.player_queue.assert_called_with(core.samples, 802, 50)
+        self.assertEqual(lib.player_queue.call_count, 5)
+        lib.player_audio_stop.assert_not_called()
+        self.assertFalse(core.audio)
 
     def test_audio_volume_and_mute(self):
         from standalone import game
