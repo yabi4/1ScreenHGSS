@@ -137,6 +137,46 @@ def apply_display(window, settings, was_fullscreen):
     settings.persist()
 
 
+class PerformanceLog:
+    """Optional local frame timings. Only enabled by a file beside the game."""
+
+    def __init__(self, path):
+        self.file = None
+        if path.is_file() and not path.is_symlink():
+            try:
+                self.file = path.open('w', encoding='utf-8', buffering=1)
+            except OSError:
+                pass
+        self.frames = []
+
+    def write(self, line):
+        if self.file:
+            try:
+                self.file.write(line + '\n')
+            except OSError:
+                self.close()
+
+    def close(self):
+        if self.file:
+            try:
+                self.file.close()
+            except OSError:
+                pass
+            self.file = None
+
+    def record(self, start, emulated, end, size, skipped, low):
+        self.frames.append((start, emulated - start, end - emulated, skipped, low))
+        if len(self.frames) < 180:
+            return
+        times, core, draw, skips, audio = zip(*self.frames)
+        fps = 179 / max(0.001, times[-1] - times[0])
+        self.write(f'{size[0]}x{size[1]} emulated_fps={fps:.1f} '
+                   f'core_p95_ms={sorted(core)[170]*1000:.1f} '
+                   f'display_p95_ms={sorted(draw)[170]*1000:.1f} '
+                   f'skipped={sum(skips)} audio_low={sum(audio)}')
+        self.frames.clear()
+
+
 class RenderBudget:
     """Reduce 3D work under sustained load and recover cautiously."""
 
@@ -240,6 +280,9 @@ def play(core, storage):
     accelerated = core.native_sdl and core.lib.player_display(window.id)
     queued = core.native_sdl and core.lib.player_audio_open()
     channel = None if queued else audio_output()
+    timings = PerformanceLog(storage.file.with_name('performance.log'))
+    timings.write(f'driver={pg.display.get_driver()} world_gpu={core.gpu} '
+                  f'gpu_compositor={accelerated} queued_audio={queued}')
     paused_frame = pause_view = None
     try:
         skipped = False
@@ -268,6 +311,7 @@ def play(core, storage):
             if menu.page:
                 skipped = False
                 if paused_frame is None:
+                    timings.frames.clear()
                     core.audio.clear()
                     if queued:
                         core.lib.player_audio_stop(False)
@@ -306,7 +350,8 @@ def play(core, storage):
                 audio_low = core.run(buttons, pointer(view[0]), view[2], storage.volume if queued else None)
                 if not queued:
                     audio_low = play_audio(channel, core.audio, storage.volume)
-                if time.monotonic() - saved >= 1:
+                emulated = time.monotonic()
+                if emulated - saved >= 1:
                     storage.flush(core.snapshot())
                     saved = time.monotonic()
                 # Catch up on emulation and audio after a slow frame. Skip
@@ -322,12 +367,15 @@ def play(core, storage):
                 window.flip()
             deadline += 1 / FPS
             now = time.monotonic()
+            if timings.file and not menu.page:
+                timings.record(started, emulated, now, view[2], skipped, audio_low)
             if storage.dynamic and rendered_3d:
                 budget.record(now - started, storage.resolution[1])
             if deadline < now - 0.05 or (audio_low and deadline > now):
                 deadline = now
             time.sleep(max(0, deadline - now))
     finally:
+        timings.close()
         if queued:
             core.lib.player_audio_stop(True)
         elif channel is not None:

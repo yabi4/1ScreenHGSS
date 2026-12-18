@@ -59,6 +59,14 @@ def build_renderer(work, system):
     with tempfile.TemporaryDirectory() as folder:
         tmp = Path(folder)
         archive = sources(tmp)
+        # SetThreaded wakes the worker before its first RenderFrame. Treat
+        # that initial blank frame as identical, so a restarted console
+        # never draws the static polygon list left by the previous session.
+        header = tmp / 'fulldex/melonDS/src/GPU3D_Soft.h'
+        source = header.read_text()
+        if source.count('bool FrameIdentical;') != 1:
+            raise ValueError('Check the initial threaded frame in GPU3D_Soft.h')
+        header.write_text(source.replace('bool FrameIdentical;', 'bool FrameIdentical = true;'))
         with tarfile.open(sdl) as tar:
             headers = [m for m in tar if m.name.startswith('SDL2-2.32.10/include/')]
             tar.extractall(tmp, members=headers, filter='data')

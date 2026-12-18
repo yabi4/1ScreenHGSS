@@ -45,6 +45,21 @@ class PortableTest(unittest.TestCase):
         Menu(loaded, [(1280, 800)])
         self.assertEqual(loaded.resolution, ORIGINAL)
 
+    def test_performance_log_requires_marker_and_reports_frame_costs(self):
+        from standalone.game import PerformanceLog
+        path = self.folder / 'performance.log'
+        self.assertIsNone(PerformanceLog(path).file)
+        self.assertFalse(path.exists())
+        path.touch()
+        timings = PerformanceLog(path)
+        for i in range(180):
+            t = i / 60
+            timings.record(t, t + 0.008, t + 0.011, (1280, 800), i < 3, i < 5)
+        timings.close()
+        self.assertEqual(path.read_text().strip(),
+                         '1280x800 emulated_fps=60.0 core_p95_ms=8.0 '
+                         'display_p95_ms=3.0 skipped=3 audio_low=5')
+
     def test_dynamic_resolution(self):
         from standalone import game
         self.menu.open('Graphics', 3)

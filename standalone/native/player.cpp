@@ -3,11 +3,13 @@
 #include <algorithm>
 #include <cstring>
 #include <ctime>
+#include <cstdlib>
 #include <memory>
 #include <vector>
 
 #include "NDS.h"
 #include "GPU2D_Soft.h"
+#include "GPU3D_Soft.h"
 #include "GPU3D_Wide.h"
 #include "GPU3D_WideGpu.h"
 #ifdef OGLRENDERER_ENABLED
@@ -137,6 +139,11 @@ const u32* picture(int& width, int& height) {
 } // namespace
 
 API void player_close() {
+    // The DS worker reads polygons owned by this console. Join it before
+    // tearing down either the wide renderer or the cartridge.
+    if (console)
+        if (auto* soft = dynamic_cast<SoftRenderer*>(&console->GPU.GetRenderer3D()))
+            soft->SetThreaded(false, console->GPU);
     WideWait();
     WideShutdown();
 #ifdef OGLRENDERER_ENABLED
@@ -164,10 +171,12 @@ API bool player_start(const u8* rom, u32 length, const u8* save, u32 callback, u
         Host::StopRequested = false;
         callbackAddress = callback;
         fieldCallback = field;
-        // Leave the small DS rasterizer synchronous. Its worker can reuse stale
-        // polygon pointers on a cartridge restart. Wide has its own workers.
         NDSArgs args;
+#if defined(__linux__) && defined(__x86_64__)
+        args.JIT->FastMemory = !std::getenv("SSR_JIT_NOFASTMEM");
+#else
         args.JIT->FastMemory = false;
+#endif
         console = std::make_unique<NDS>(std::move(args));
         console->SetNDSCart(std::move(cart));
         console->Reset();
@@ -177,6 +186,9 @@ API bool player_start(const u8* rom, u32 length, const u8* save, u32 callback, u
         console->RTC.SetDateTime(t.tm_year + 1900, t.tm_mon + 1, t.tm_mday,
                                  t.tm_hour, t.tm_min, t.tm_sec);
         console->Start();
+        if (!std::getenv("SSR_NO_RENDER_THREAD"))
+            if (auto* soft = dynamic_cast<SoftRenderer*>(&console->GPU.GetRenderer3D()))
+                soft->SetThreaded(true, console->GPU);
 #ifdef OGLRENDERER_ENABLED
         startGraphics();
 #endif
