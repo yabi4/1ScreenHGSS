@@ -39,7 +39,6 @@ class Storage:
         if volume == 75:
             volume = 50
         self.volume = volume if type(volume) is int and volume in VOLUMES else 100
-        self.dynamic = values.get('dynamic') is True
         self.fullscreen = values.get('fullscreen') is True
         self.widescreen = values.get('widescreen') is True
         resolution = values.get('resolution')
@@ -76,7 +75,7 @@ class Storage:
 
     def persist(self):
         values = dict(save=self.active, resolution=self.resolution, volume=self.volume,
-                      widescreen=self.widescreen, fullscreen=self.fullscreen, dynamic=self.dynamic)
+                      widescreen=self.widescreen, fullscreen=self.fullscreen)
         replace(self.file, (json.dumps(values, indent=2) + '\n').encode())
 
     def flush(self, data):

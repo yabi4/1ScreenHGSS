@@ -177,30 +177,7 @@ class PerformanceLog:
         self.frames.clear()
 
 
-class RenderBudget:
-    """Reduce 3D work under sustained load and recover cautiously."""
-
-    def __init__(self):
-        self.level = self.slow = self.fast = 0
-
-    def height(self, maximum):
-        return max(min(256, maximum), round(maximum * 0.75 ** self.level))
-
-    def record(self, elapsed, maximum):
-        # Count repeated expensive frames, ignoring isolated loading spikes.
-        # A step up costs about 1.8x the pixels, so require ample headroom.
-        self.slow = min(8, max(0, self.slow + (2 if elapsed * FPS > 0.92 else -1)))
-        self.fast = max(0, self.fast + (1 if elapsed * FPS < 0.62 else -4))
-        if self.slow >= 8 and self.height(maximum) > 256:
-            self.level += 1
-        elif self.level and self.fast >= 300:
-            self.level -= 1
-        else:
-            return
-        self.slow = self.fast = 0
-
-
-def viewport(settings, bounds, budget=None):
+def viewport(settings, bounds):
     """The extra scenery lies outside the original touchscreen coordinates."""
     # Rect.fit can lose a line to floating-point rounding (e.g. at 720p).
     ds = pg.Rect(0, 0, min(bounds.width, bounds.height * 4 // 3),
@@ -210,8 +187,6 @@ def viewport(settings, bounds, budget=None):
     # Resolution controls pixel density. Use the window aspect for the
     # camera so cycling modes cannot change the field of view.
     height = settings.resolution[1]
-    if budget and settings.dynamic:
-        height = budget.height(height)
     width = height * 4 // 3 if target == ds else round(height * target.w / target.h)
     return ds, target, (width, height)
 
@@ -274,7 +249,6 @@ def play(core, storage):
     overlay = Overlay(core.rom)
     window = create_window(desktop, storage.fullscreen)
     storage.persist()
-    budget = RenderBudget()
     controls = Controls()
     core.start(storage.previous)
     accelerated = core.native_sdl and core.lib.player_display(window.id)
@@ -298,7 +272,6 @@ def play(core, storage):
                 break
             if change == 'display':
                 apply_display(window, storage, was_fullscreen)
-                budget = RenderBudget()
             elif change == 'volume':
                 storage.persist()
             elif change in ('switch', 'new', 'reset'):
@@ -309,7 +282,6 @@ def play(core, storage):
             # A resize or borderless toggle can invalidate SDL's old surface.
             screen = None if accelerated else window.get_surface()
             bounds = pg.Rect((0, 0), window.size) if accelerated else screen.get_rect()
-            rendered_3d = False
             audio_low = False
             if menu.page:
                 skipped = False
@@ -324,7 +296,7 @@ def play(core, storage):
                     # resize. Recover the last frame from the paused core.
                     paused_frame = pg.Surface(bounds.size, depth=32)
                     if core.frame:
-                        view = viewport(storage, bounds, budget)
+                        view = viewport(storage, bounds)
                         if accelerated:
                             core.draw(view, paused_frame)
                         else:
@@ -348,7 +320,7 @@ def play(core, storage):
                     screen.blit(pause_view, (0, 0))
             else:
                 paused_frame = pause_view = None
-                view = viewport(storage, bounds, budget)
+                view = viewport(storage, bounds)
                 started = time.monotonic()
                 audio_low = core.run(buttons, pointer(view[0]), view[2], storage.volume if queued else None)
                 if not queued:
@@ -362,18 +334,15 @@ def play(core, storage):
                 skipped = not skipped and time.monotonic() >= deadline + 1 / FPS
                 if not skipped:
                     if accelerated:
-                        rendered_3d = core.draw(view)
+                        core.draw(view)
                     else:
                         present(screen, core.frame, view)
-                        rendered_3d = core.frame[1] != ORIGINAL
             if not skipped and not accelerated:
                 window.flip()
             deadline += 1 / FPS
             now = time.monotonic()
             if timings.file and not menu.page:
                 timings.record(started, emulated, now, view[2], skipped, audio_low)
-            if storage.dynamic and rendered_3d:
-                budget.record(now - started, storage.resolution[1])
             if deadline < now - 0.05 or (audio_low and deadline > now):
                 deadline = now
             time.sleep(max(0, deadline - now))

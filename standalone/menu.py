@@ -34,8 +34,7 @@ class Menu:
             s = self.storage
             return [('Resolution', size_label(s.resolution)),
                     ('Widescreen', 'ON' if s.widescreen else 'OFF'),
-                    ('Fullscreen', 'ON' if s.fullscreen else 'OFF'),
-                    ('Dynamic resolution', 'ON' if s.dynamic else 'OFF')]
+                    ('Fullscreen', 'ON' if s.fullscreen else 'OFF')]
         if self.page == 'My Save':
             return [('New', '>'), ('Select', '>')]
         if self.page == 'EXIT':
@@ -89,10 +88,8 @@ class Menu:
                 s.resolution = self.modes[i]
             elif self.index == 1:
                 s.widescreen = not s.widescreen
-            elif self.index == 2:
-                s.fullscreen = not s.fullscreen
             else:
-                s.dynamic = not s.dynamic
+                s.fullscreen = not s.fullscreen
             return 'display'
         elif button == 'accept':
             if self.page in ('Options', 'My Save'):

@@ -9,7 +9,7 @@ every offset the hook uses onto the full decompilation.
 
 ```
 patch.py              user-facing CLI
-patch-gui.py          user-facing window (tkinter); tools/build_exe.py freezes it
+patch_gui.py          shared window for patch-gui.py and deck-installer.py
 onescreen/            the patcher itself - no devkitARM needed
   sites.py            finds and rewrites POWCNT1 display-routing sites
   table.py            which sites to flip, which to leave alone
@@ -118,6 +118,7 @@ push a separate v0.5 tag. Later pushes to `main` skip this step. Pushing a
 pip install -r requirements-build.txt
 python tools/build_exe.py          # the window
 python tools/build_exe.py --cli    # the command line
+python tools/build_exe.py --steam-deck --reuse-player  # after the Linux x86-64 build
 ```
 
 Use a Python with **Tk 8.6**. Apple's `/usr/bin/python3` has the deprecated Tk 8.5, and

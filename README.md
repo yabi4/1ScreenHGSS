@@ -12,6 +12,12 @@ can turn your own cartridge dump into a portable desktop game or a patched
 *SoulSilver at Mt. Silver, captured in Standalone at 1920 × 1080. Widescreen
 reveals more of the overworld on both sides while keeping the original proportions.*
 
+## Steam Deck installer
+
+In Desktop Mode, exit Steam and open the separate **SteamDeck AppImage**.
+Choose your ROM and theme, then press **Install**. Reopen Steam to find the
+game under **Non-Steam**. See the [Deck installation guide](docs/USAGE.md#steam-deck-installer).
+
 ## Choose your output
 
 Open the patcher for your system, drop your own `.nds` file onto the window,
@@ -44,9 +50,6 @@ Use the arrows or D-pad to move, **Enter** or **A** to choose, and **Esc** or
 | **EXIT** | Confirm to close the game. Save in-game first to keep your progress. |
 
 Resolution changes the detail of the 3D scene while the window stays open.
-**Dynamic resolution** is optional and off by default. It lowers 3D detail when frames
-repeatedly run slow and restores it as performance allows. Turn it off in
-**Graphics** to keep the selected resolution fixed.
 Sprites and 2D menus keep their original detail. For a view like the one above,
 use a 16:9 window, choose **1920 × 1080** and turn **Widescreen** on.
 See the [full control and save guide](docs/USAGE.md#standalone).

@@ -97,7 +97,10 @@ def finish_app(app: pathlib.Path):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--cli", action="store_true",
+    target = ap.add_mutually_exclusive_group()
+    target.add_argument("--steam-deck", action="store_true",
+                        help="build the separate Steam Deck installer on Linux x86-64")
+    target.add_argument("--cli", action="store_true",
                     help="build patch.py as a command-line program instead of the window")
     ap.add_argument("--reuse-player", action="store_true",
                     help="reuse the template from this job's preceding build on the same machine")
@@ -117,7 +120,12 @@ def main():
         sys.exit(f"missing {ico} or {png} - run tools/make_icon.py first")
 
     os_name, work = system(), OUT / "work"
-    if args.cli:
+    if args.steam_deck:
+        if os_name != "linux" or arch() != "x86_64":
+            ap.error("--steam-deck requires Linux x86-64")
+        name = f"1ScreenHGSS-{__version__}-SteamDeck"
+        script, mode = ROOT / "deck-installer.py", ["--onefile"]
+    elif args.cli:
         name = f"1screenhgss-cli-{__version__}-{os_name}-{arch()}"
         script, mode = ROOT / "patch.py", ["--onefile", "--console"]
     elif os_name == "macos":
@@ -183,7 +191,7 @@ def main():
         if os_name == "linux" and not args.cli:
             from appimage import appimage
             image = OUT / f"{name}.AppImage"
-            appimage(exe, image, arch(), "1ScreenHGSS Patcher")
+            appimage(exe, image, arch(), "1ScreenHGSS Installer" if args.steam_deck else "1ScreenHGSS Patcher")
             built.append(image)
         if os_name != "windows":
             # Downloads lose the executable bit - GitHub's artifact zips drop it -

@@ -69,6 +69,10 @@ jobs:
       - name: The window
         run: python tools/build_exe.py
 
+      - name: Steam Deck installer
+        if: runner.os == 'Linux'
+        run: python tools/build_exe.py --steam-deck --reuse-player
+
       - name: The command line
         run: python tools/build_exe.py --cli --reuse-player
 

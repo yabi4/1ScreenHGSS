@@ -26,7 +26,7 @@ class PortableTest(unittest.TestCase):
         menu.press('menu')
         menu.press('accept')
         self.assertEqual(menu.rows(), [('Resolution', 'Original'),
-                                       ('Widescreen', 'OFF'), ('Fullscreen', 'OFF'), ('Dynamic resolution', 'OFF')])
+                                       ('Widescreen', 'OFF'), ('Fullscreen', 'OFF')])
         self.assertIsNone(menu.press('left'))
         for size in [(1280, 800), (1920, 1080)]:
             self.assertEqual(menu.press('right'), 'display')
@@ -60,32 +60,12 @@ class PortableTest(unittest.TestCase):
                          '1280x800 emulated_fps=60.0 core_p95_ms=8.0 '
                          'display_p95_ms=3.0 skipped=3 audio_low=5')
 
-    def test_dynamic_resolution(self):
+    def test_legacy_dynamic_setting_is_ignored(self):
         from standalone import game
-        self.menu.open('Graphics', 3)
-        self.assertEqual(self.menu.press('accept'), 'display')
-        budget = game.RenderBudget()
-        s = self.storage
-        s.resolution = (1920, 1080)
-        s.widescreen = True
-        bounds = game.pg.Rect(0, 0, 1280, 720)
-        original = game.viewport(s, bounds)
-        budget.record(0.05, 1080)
-        self.assertEqual(game.viewport(s, bounds, budget), original)
-        for _ in range(3):
-            budget.record(0.02, 1080)
-        reduced = game.viewport(s, bounds, budget)
-        self.assertEqual(reduced[:2], original[:2])
-        self.assertEqual(reduced[2], (1440, 810))
-        self.assertEqual(budget.height(192), 192)
-        self.menu.open('Graphics', 3)
-        self.assertEqual(self.menu.press('accept'), 'display')
-        s.persist()
-        self.assertFalse(Storage(self.folder).dynamic)
-        self.assertEqual(game.viewport(s, bounds, budget), original)
-        for _ in range(300):
-            budget.record(0.007, 1080)
-        self.assertEqual(budget.height(1080), 1080)
+        self.storage.file.write_text(json.dumps({'dynamic': True, 'resolution': [1280, 800]}))
+        loaded = Storage(self.folder)
+        self.assertEqual(game.viewport(loaded, game.pg.Rect(0, 0, 1280, 800))[2], (1066, 800))
+        self.assertNotIn('dynamic', json.loads(loaded.file.read_text()))
 
     def test_volume_steps_and_navigation(self):
         menu = self.menu
