@@ -909,7 +909,7 @@ EVOLUTION_TASK_ORIG     = 0x02075D09 @ sub_02075D08, Thumb
     .global OneScreen_Signature
 OneScreen_Signature:
     .ascii  "1SGS"
-    .word   0x0000002A          @ payload version
+    .word   0x0000002D          @ payload version
 
 @ Filled in by the patcher from the ROM being patched. Defaults are French, so
 @ an unconfigured payload still works there. Keep the field order in step with
@@ -945,7 +945,7 @@ pad_held:       .word 0
 pad_new:        .word 0         @ newly pressed this frame
 prev_pad:       .word 0
 
-menu_swapped:   .word 0         @ 1 while WE swapped for the overworld X menu
+menu_swapped:   .word 0         @ 1 while the X menu is up
 last_app:       .word 0
 
 bt_phase:       .word NO_STATE  @ last battle phase acted on
@@ -1225,7 +1225,7 @@ OneScreen_ReadKeys:
     str     r2, [r3]
     movs    r6, #(TOGGLE_MASK >> 8)
     lsls    r6, r6, #8
-    bl      OneScreen_Toggle
+    bl      OneScreen_ManualToggle
     ldr     r0, =bt_manual          @ stop the battle logic re-asserting, so a
     movs    r1, #1                  @ manual override sticks until the menu you
     str     r1, [r0]                @ are on changes, or the phase does
@@ -1404,8 +1404,8 @@ OneScreen_AutoBattle:
     @ so going by the menu id alone left them drawing on the bottom screen.
     @ The overlay id says it outright, and it is the same signal the old timeout
     @ logic used for exactly this case.
-    bl      OneScreen_BattleSubOpen
-    cmp     r0, #0
+    bl      OneScreen_BattleOwner
+    bmi     28f                     @ no valid input: leave naming screens alone
     bne     25f
 
     movs    r0, r5
@@ -1413,7 +1413,7 @@ OneScreen_AutoBattle:
     adds    r0, #1
     bne     26f                     @ a menu we draw on the scene: keep it
     cmp     r5, #0
-    ble     28f                     @ -1 / 0: no menu is up, leave the scene alone
+    ble     26f                     @ move confirmed: hide the empty lower background
 
     @ A submenu is open - the move list, target select. That is drawn on engine
     @ B, so hand the screen over, and keep handing it over: these sub-screens
@@ -1485,8 +1485,8 @@ OneScreen_BattleInput:
 @   -> r0 = battleInput->curMenuId, or BATTLE_MENU_NONE (-1) if there is no
 @      live battle to read it from.
 @
-@ Returning -1 for "cannot tell" is deliberate: the caller treats every id <= 0
-@ as "no menu is up" - leave the battle scene alone and draw nothing.
+@ A live menu byte of 0xff also reads as -1. BattleOwner checks whether
+@ input still exists before restoring the scene for a released menu.
 @ ---------------------------------------------------------------------------
     .thumb_func
 OneScreen_BattleMenuId:
@@ -5322,53 +5322,48 @@ OneScreen_MainRamRange:
     .align  2
     .pool
 
-@ RenderText handles {YESNO 0} before the field choice controller is live.
-@ Skip just the indicator draw into the 4bpp MAIN_3 dialogue window that
-@ receives our Yes/No labels. The caller still uploads the window and advances
-@ past the control. Forward other windows and indicator variants unchanged.
-@ r0 = TextPrinter, r1/r2 = x/y, r3 = indicator variant (zero = lower LCD).
-    .global OneScreen_EggFocus
-    .thumb_func
-OneScreen_EggFocus:
-    @ Only installed together with the two overlay 95 cursor hooks.
-    cmp     r3, #0
-    bne     OneScreen_FieldFocus
-    push    {r4, r5}
-    ldr     r4, [r0, #4]
-    ldr     r5, [r4, #4]            @ MAIN_1, x=2, y=19, width=27
-    ldr     r3, =0x1B130201
-    cmp     r5, r3
-    bne     3f
-    ldr     r5, [r4, #8]            @ height=4, palette=14, base tile=59
-    ldr     r3, =0x003B0E04
-    cmp     r5, r3
-    bne     3f
-    pop     {r4, r5}
-    bx      lr
-3:  pop     {r4, r5}
-    movs    r3, #0
+@ RenderText prints {YESNO 0} before the menu exists. The lower LCD
+@ glyph is obsolete in single-screen mode across field, nickname and
+@ battle windows. Leave the text printer and all other variants intact.
     .global OneScreen_FieldFocus
     .thumb_func
 OneScreen_FieldFocus:
-    push    {r4, lr}
     cmp     r3, #0
-    bne     1f
-    ldr     r4, [r0, #4]            @ TextPrinterTemplate.window
-    ldrb    r4, [r4, #4]            @ Window.bgId
-    cmp     r4, #3
-    bne     1f
-    ldr     r4, [r0, #4]
-    ldrh    r4, [r4, #10]           @ baseTile and colour mode
-    ldr     r3, =0x237              @ labels.FIELD_BASE_TILE
-    cmp     r4, r3
-    beq     2f
-    movs    r3, #0                  @ restore the original variant
-1:  ldr     r4, =0x020204FD         @ verified RenderScreenFocusIndicatorTile
+    beq     1f
+    push    {r4, lr}
+    ldr     r4, =0x020204FD
     blx     r4
-2:  pop     {r4, pc}
+    pop     {r4, pc}
+1:  bx      lr
     .align  2
     .pool
 
+@ Task_StartMenu states 6 and 7 span both fades and the return to
+@ the icon bar. Show engine B only while the save app itself is running.
+@ Other unlabelled menus still need the native touch screen immediately.
+BSAPP_SAVE = 1
+    .thumb_func
+OneScreen_SaveRoute:
+    ldrh    r1, [r0, #STARTMENU_STATE_OFF]
+    subs    r1, #STARTMENU_SAVE_LO
+    cmp     r1, #(STARTMENU_SAVE_HI - STARTMENU_SAVE_LO)
+    bhi     1f
+    push    {r4, lr}
+    bl      OneScreen_FieldSys
+    cmp     r0, #0
+    beq     2f
+    movs    r1, #BSAPP_SAVE
+    bl      OneScreen_BottomApp
+    cmp     r0, #0
+    beq     2f
+    movs    r0, #1
+2:  adds    r0, #6                  @ fade / live save app
+    pop     {r4, pc}
+1:  movs    r0, #5                  @ unlabelled menu
+    bx      lr
+
+    @ Keep the v42 overlay entry points at their existing addresses.
+    .org    0x1D98
 @ UpdateCursor has already converted the native selection to a row in r4.
 @ Keep both engines in sync for D-pad, touch and B cancellation.
 LABEL_GEO_EGG = 10
@@ -5606,8 +5601,8 @@ OneScreen_ScriptMenu:
 54: ldr     r1, =script_menu
     movs    r0, #1
     str     r0, [r1]
-    movs    r0, #0                  @ engine A: world + dialog on upper LCD
-    bl      OneScreen_SetSwap
+    movs    r0, #2                  @ engine A: world + dialog on upper LCD
+    bl      OneScreen_FieldRoute
     movs    r0, #1
     pop     {r3, r4, r5, pc}
 
@@ -5624,8 +5619,8 @@ OneScreen_ScriptMenu:
     ldr     r1, =list_hold
     movs    r0, #LIST_HOLD_FRAMES
     str     r0, [r1]
-    movs    r0, #0                  @ engine A: keep the world, panel drawn on it
-    bl      OneScreen_SetSwap
+    movs    r0, #2                  @ engine A: keep the world, panel drawn on it
+    bl      OneScreen_FieldRoute
     movs    r0, #1
     pop     {r3, r4, r5, pc}
 
@@ -5639,13 +5634,13 @@ OneScreen_ScriptMenu:
     beq     51f
     subs    r0, #1
     str     r0, [r1]
-    movs    r0, #0
-    bl      OneScreen_SetSwap
+    movs    r0, #2
+    bl      OneScreen_FieldRoute
     movs    r0, #1
     pop     {r3, r4, r5, pc}
 51: bl      OneScreen_ListMenuWipe
-    movs    r0, #1
-    bl      OneScreen_SetSwap       @ engine B: native list/fallback on upper LCD
+    movs    r0, #3
+    bl      OneScreen_FieldRoute    @ engine B: native list/fallback on upper LCD
     movs    r0, #1
     pop     {r3, r4, r5, pc}
 
@@ -5674,11 +5669,6 @@ OneScreen_ScriptMenu:
     .thumb_func
 OneScreen_Poll:
     push    {r4, r5, r6, lr}
-    ldr     r6, =pad_held
-    ldr     r6, [r6]
-    ldr     r4, =pad_new
-    ldr     r4, [r4]
-
     @ L+R, the manual swap, is no longer read here but straight after the game
     @ reads the pad - OneScreen_ReadKeys - so the game never sees the L or R
     @ that starts it.
@@ -5734,6 +5724,22 @@ OneScreen_Poll:
     cmp     r0, #0
     bne     19f
 
+    @ During a save these keys belong to the save app. Keep the X latch
+    @ until the task itself exits, including while cancellation fades out.
+    ldr     r4, =pad_new
+    ldr     r4, [r4]
+    ldr     r1, =(KEY_X | KEY_B)
+    tst     r4, r1
+    beq     15f
+    bl      OneScreen_TaskMan
+    bl      OneScreen_StartMenuEnv
+    cmp     r0, #0
+    beq     10f
+    ldrh    r0, [r0, #STARTMENU_STATE_OFF]
+    subs    r0, #STARTMENU_SAVE_LO
+    cmp     r0, #(STARTMENU_SAVE_HI - STARTMENU_SAVE_LO)
+    bls     15f
+10:
     @ X opens the menu - but only if the field was idle. On a ladder, mid script
     @ or during a cutscene the game discards the press and no menu appears, and
     @ we used to swap anyway. prev_task is LAST frame's taskman, so this does not
@@ -5822,8 +5828,8 @@ OneScreen_Poll:
     bl      OneScreen_StartMenu     @ draw it onto the world; no swap at all
     cmp     r0, #0
     beq     17f
-    movs    r0, #0                  @ the panel is on engine A - hold it there,
-    bl      OneScreen_SetSwap       @ so coming back from SAUVER returns here
+    movs    r0, #4                  @ the panel is on engine A - hold it there,
+    bl      OneScreen_FieldRoute    @ so coming back from SAUVER returns here
     b       19f
     @ Not drawn. If the start menu itself is still the field's task, it is up
     @ but showing something we do not draw - the save box, or a layout the
@@ -5836,8 +5842,8 @@ OneScreen_Poll:
     bl      OneScreen_StartMenuEnv
     cmp     r0, #0
     beq     20f
-    movs    r0, #1
-    bl      OneScreen_SetSwap
+    bl      OneScreen_SaveRoute
+    bl      OneScreen_FieldRoute
     b       19f
 20: bl      OneScreen_StartMenuWipe
     movs    r0, #0
@@ -5857,7 +5863,7 @@ OneScreen_Poll:
 
     @ Sample the field's task for next frame, so the X gate above reads the
     @ state BEFORE the press rather than after the game has handled it.
-19: bl      OneScreen_TaskMan
+19: bl      OneScreen_EndFieldPoll
     ldr     r1, =prev_task
     str     r0, [r1]
     pop     {r4, r5, r6, pc}
@@ -6301,6 +6307,90 @@ OneScreen_TrainerName:
 name_uploaded: .word 0
 name_scratch:
     .space 576
+
+@ If an overlay could not be hooked, suppress only the verified field window.
+    .thumb_func
+OneScreen_FieldOnlyFocus:
+    push    {r4, lr}
+    cmp     r3, #0
+    bne     1f
+    ldr     r4, [r0, #4]            @ TextPrinterTemplate.window
+    ldrb    r4, [r4, #4]            @ Window.bgId
+    cmp     r4, #3
+    bne     1f
+    ldr     r4, [r0, #4]
+    ldrh    r4, [r4, #10]           @ baseTile and colour mode
+    ldr     r3, =0x237              @ labels.FIELD_BASE_TILE
+    cmp     r4, r3
+    beq     2f
+    movs    r3, #0                  @ restore the original variant
+1:  ldr     r4, =0x020204FD         @ verified RenderScreenFocusIndicatorTile
+    blx     r4
+2:  pop     {r4, pc}
+    .align  2
+    .pool
+
+@ Return flags for AutoBattle: positive for bag/party, zero for a live
+@ BattleInput, negative when the game owns routing (e.g. capture naming).
+    .thumb_func
+OneScreen_BattleOwner:
+    push    {r4, lr}
+    bl      OneScreen_BattleSubOpen
+    cmp     r0, #0
+    bne     1f
+    bl      OneScreen_BattleInput
+    cmp     r0, #0
+    bne     2f
+    subs    r0, #1
+1:  pop     {r4, pc}
+2:  movs    r0, #0
+    pop     {r4, pc}
+
+@ Only hold L+R for the current field menu. Each poll records its route
+@ in byte 1. Byte 0 is the previous route and byte 2 the manual override.
+    .align 2
+field_route: .word 0
+    .thumb_func
+OneScreen_ManualToggle:
+    ldr     r1, =field_route
+    ldrb    r0, [r1]
+    strb    r0, [r1, #2]
+    push    {r4, lr}
+    bl      OneScreen_Toggle
+    pop     {r4, pc}
+
+@ 2/3 script, 4/5 X menu, 6/7 save. Odd routes use engine B.
+    .thumb_func
+OneScreen_FieldRoute:
+    ldr     r1, =field_route
+    strb    r0, [r1, #1]
+    ldrb    r2, [r1, #2]
+    cmp     r0, r2
+    beq     1f
+    movs    r1, #1
+    ands    r0, r1
+    push    {r4, lr}
+    bl      OneScreen_SetSwap
+    pop     {r4, pc}
+1:  bx      lr
+
+    .thumb_func
+OneScreen_EndFieldPoll:
+    ldr     r1, =field_route
+    ldrb    r0, [r1, #1]
+    ldrb    r2, [r1, #2]
+    cmp     r0, r2
+    beq     1f
+    str     r0, [r1]                @ transition or exit: drop override
+    b       2f
+1:  movs    r0, #0
+    strb    r0, [r1, #1]
+    strb    r2, [r1]
+2:  push    {r4, lr}
+    bl      OneScreen_TaskMan
+    pop     {r4, pc}
+    .align 2
+    .pool
 
 @ The command labels, rasterised from the ROM's own strings and font at patch
 @ time by onescreen/labels.py and written in here by inject.fill_labels. Kept

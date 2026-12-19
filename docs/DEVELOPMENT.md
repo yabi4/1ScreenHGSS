@@ -74,6 +74,10 @@ powershell -File tools/probe.ps1 -Addrs "0x01FF8628:24w"
 `tools/make_payload.py` uses `$DEVKITARM/bin` if set, then `arm-none-eabi-*` on `PATH`, then
 the default Windows devkitPro location, and refuses a payload that would overrun ITCM.
 
+For the full test suite, use Python 3.12 and run
+`python -m pip install -r requirements-dev.txt`. Put the ARM binutils on
+`PATH` so the emulator can read local variables from `build/hook.elf`.
+
 ## Verifying a change
 
 Without a ROM, the emulated tests are the first check. They build the game structures a
@@ -83,6 +87,7 @@ routine out of the assembled payload, and check what it returns:
 ```bash
 python tools/make_payload.py
 python tools/test_hook.py
+python -m unittest discover -s tests
 ```
 
 A change that only renames or re-comments must leave `onescreen/payload/hook.bin`
@@ -93,7 +98,8 @@ known-good build byte-for-byte:
 
 ```bash
 python patch.py roms/ipgf.nds -o build/check.nds
-# compare SHA-1 against a build you have already tested in-game
+python tools/check_battle_grid.py build/check.nds
+python tools/check_scenes.py build/check.nds
 ```
 
 Both `IPGF` and `IPKF` were verified this way against the tested v15 builds.
@@ -105,14 +111,15 @@ for the system it runs on: a one-file `.exe` on Windows, an `.app` bundle and a 
 on macOS, an AppImage and a `.tar.gz` of the plain binary on Linux (the archive keeps the executable
 bit, which downloads lose). PyInstaller cannot cross-build, so
 `.github/workflows/release.yml` runs it on Windows, Ubuntu, and macOS on both Apple silicon
-and Intel. Push to `0.6beta`, `beta`, `battle-beta` or run it manually from Actions to get test builds.
+and Intel. Push to a branch ending in `beta` (for example `0.7beta`) or
+run the workflow manually to get test builds.
 
-The squash merge that first adds `docs/release-notes/v0.6.md` to `main`
-triggers a fresh build of that commit. After all four platform builds pass,
-the workflow drafts **v0.6** with the patchers, Steam Deck installer, notes and SHA-256
-checksums. Review it under **Releases** before publishing. There is no need to
-push a separate v0.6 tag. Later pushes to `main` skip this step. Pushing a
-`v*` tag still drafts a release if one doesn't already exist.
+For a stable release, set `__version__` in `onescreen/__init__.py` to the
+numeric version and add the matching notes under `docs/release-notes/`
+(for example `v0.7.md`). When the commit adding those notes lands on
+`main`, the workflow builds all four targets and drafts the release with
+checksums. Review it under **Releases** before publishing. Pushing a
+`v*` tag also drafts a release if none exists.
 
 ```bash
 pip install -r requirements-build.txt

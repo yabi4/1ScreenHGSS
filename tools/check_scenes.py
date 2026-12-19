@@ -30,12 +30,12 @@ def egg(h, base):
     h.write(window + 4, bytes([1, 2, 19, 27, 4, 14, 59, 0]))
     draws = []
     h.stub(0x020204FC, lambda _, *args: draws.append(args))
-    h.call("OneScreen_EggFocus", printer, 8, 16, 0)
+    h.call("OneScreen_FieldFocus", printer, 8, 16, 0)
     assert not draws
-    h.call("OneScreen_EggFocus", printer, 8, 16, 1)
+    h.call("OneScreen_FieldFocus", printer, 8, 16, 1)
     h.w8(window + 10, 60)
-    h.call("OneScreen_EggFocus", printer, 8, 16, 0)
-    assert draws == [(printer, 8, 16, 1), (printer, 8, 16, 0)]
+    h.call("OneScreen_FieldFocus", printer, 8, 16, 0)
+    assert draws == [(printer, 8, 16, 1)]
 
     def pixels():
         return b"".join(h.read(0x06004000 + (59 + 24 + row * 27) * 32, 96)

@@ -1,0 +1,5 @@
+# Python 3.12, plus arm-none-eabi binutils on PATH for the hook tests.
+ndspy==4.2.0
+unicorn==2.1.4
+pygame-ce==2.5.6
+vdf==3.4

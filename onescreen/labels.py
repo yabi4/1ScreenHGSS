@@ -86,6 +86,9 @@ YESNO_MSGS = (940, 941)
 # the bottom row 22px of slack to space three words with. At 12 columns the slack
 # was 6px and BAG/RUN/POKEMON ran together into one word.
 GRID_COLS = 14
+# Safari asks about the Trainer on one line. Leave 136 px for the prompt
+# when the localized commands fit in the rightmost ten tiles.
+SAFARI_COLS = 10
 GRID_ROWS = 4
 GRID_BASE_COL = 13
 WIN_STRIDE = 27
@@ -665,22 +668,22 @@ class GridTooWide(LabelError):
     """The language needs the retail command layout."""
 
 
-def _layout(font: Font, labels):
-    """Fit two aligned columns into the existing 112 x 32 message area."""
+def _layout(font: Font, labels, width_px=CELL_W):
+    """Fit two aligned columns into the available message area."""
     widths = [_text_width(font, word) for word in labels]
     left, right = max(widths[::2]), max(widths[1::2])
-    if left + right > CELL_W:
-        raise GridTooWide(f"command columns need {left + right}px, have {CELL_W}px")
-    divider = min(max(CELL_W // 2, left), CELL_W - right)
+    if left + right > width_px:
+        raise GridTooWide(f"command columns need {left + right}px, have {width_px}px")
+    divider = min(max(width_px // 2, left), width_px - right)
     placed = []
     for i, (word, width) in enumerate(zip(labels, widths)):
-        x, w = (divider, CELL_W - divider) if i & 1 else (0, divider)
+        x, w = (divider, width_px - divider) if i & 1 else (0, divider)
         y = (i // 2) * ROW_H
         placed.append((x + (w - width) // 2, y, word, (x, y, w, ROW_H)))
     return placed
 
 
-def _layout_retail(font: Font, labels):
+def _layout_retail(font: Font, labels, width_px=CELL_W):
     """Place the four labels and return [(x, y, codes, rect), ...].
 
     The arrangement follows the game's own cursor grid rather than a free choice
@@ -699,15 +702,15 @@ def _layout_retail(font: Font, labels):
 
     # Top row: FIGHT centred across the full width.
     w = _text_width(font, fight)
-    out.append(((CELL_W - w) // 2, 0, fight, (0, 0, CELL_W, ROW_H)))
+    out.append(((width_px - w) // 2, 0, fight, (0, 0, width_px, ROW_H)))
 
     # Bottom row: BAG, RUN, POKEMON left to right, gaps shared evenly.
     bottom = [bag, run, pokemon]
     widths = [_text_width(font, c) for c in bottom]
-    slack = CELL_W - sum(widths)
+    slack = width_px - sum(widths)
     if slack < 0:
         raise LabelError(
-            f"the bottom row needs {sum(widths)}px but only {CELL_W}px are "
+            f"the bottom row needs {sum(widths)}px but only {width_px}px are "
             f"available; widen GRID_COLS or shorten the labels")
     gap = slack // (len(bottom) + 1)
     x = gap + (slack - gap * (len(bottom) + 1)) // 2
@@ -1405,9 +1408,17 @@ def build(rom, log=print, theme=themes.DEFAULT_THEME, overlays=None, grid=False)
             raise LabelError(f"msg_0197 {msgs} has an empty entry")
         return out
 
+    def safari_layout():
+        codes = words(SAFARI_MSGS)
+        widths = [_text_width(font, word) for word in codes]
+        # Keep padding between words, including on the retail three-word row.
+        needed = (max(widths[::2]) + max(widths[1::2]) + 8 if grid
+                  else max(widths[0], sum(widths[1:]) + 8))
+        cols = min(GRID_COLS, max(SAFARI_COLS, (needed + 7) // 8))
+        return commands(font, codes, cols * 8), cols
+
     extra_layouts = {
         "cancel": lambda: commands(font, words(CANCEL_MSGS)),
-        "safari": lambda: commands(font, words(SAFARI_MSGS)),
         "bug": lambda: commands(font, words(BUG_MSGS)),
         "park": lambda: _layout_sparse(font, *words(PARK_MSGS)),
         "rival": lambda: _layout_sparse(font, *words(RIVAL_MSGS)),
@@ -1415,16 +1426,20 @@ def build(rom, log=print, theme=themes.DEFAULT_THEME, overlays=None, grid=False)
     extra_missing = []
     for name in EXTRA_GEOS:
         try:
-            placed = extra_layouts[name]()
-            _banded_set(font, placed, CELL_W, GRID_COLS)
+            if name == "safari":
+                placed, cols = safari_layout()
+            else:
+                placed, cols = extra_layouts[name](), GRID_COLS
+            _banded_set(font, placed, cols * 8, cols)
         except GridTooWide:
             raise
         except (LabelError, IndexError, KeyError) as exc:
             extra_missing.append(f"{name} ({exc})")
             geometries.append((None, battle_rows))
             continue
-        sets.append((placed, 4, CELL_W, GRID_COLS, True))
-        geometries.append((len(sets) - 1, battle_rows))
+        sets.append((placed, 4, cols * 8, cols, True))
+        rows = _row_addrs(BATTLE_CHAR_BASE, WIN_BASE_TILE, WIN_STRIDE - cols)
+        geometries.append((len(sets) - 1, rows))
 
     # The two egg scenes use the same MAIN_1 window, palette 14.
     geometries.append((1, _row_addrs(0x06004000, 59, YN_BASE_COL)))

@@ -137,7 +137,16 @@ class App:
         self.status.grid(row=9, column=0)
         self.bar = ttk.Progressbar(frame, mode="indeterminate", length=250)
 
+        self.report = ""
+        self.copy_button = ttk.Button(frame, text="Copy diagnostics", command=self.copy_report)
+        self.copy_button.grid(row=11, column=0, pady=(6, 0))
+        self.copy_button.state(["disabled"])
         self.root.after(80, self.drain)
+
+    def copy_report(self):
+        self.root.clipboard_clear()
+        self.root.clipboard_append(self.report)
+        self.copy_button.config(text="Copied")
 
     @staticmethod
     def set_icon(root):
@@ -189,6 +198,8 @@ class App:
         self.theme_touched = True
 
     def choose(self, path):
+        self.copy_button.state(["disabled"])
+        self.copy_button.config(text="Copy diagnostics")
         problem, code = inspect(path)
         if problem:
             self.rom = None
@@ -234,6 +245,8 @@ class App:
             if out.resolve() == self.rom.resolve():
                 self.say("That name is already taken by the source ROM.")
                 return
+        self.copy_button.state(["disabled"])
+        self.copy_button.config(text="Copy diagnostics")
         self.busy = True
         self.button.state(["disabled"])
         self.bar.grid(row=10, column=0, pady=(8, 0))
@@ -244,12 +257,14 @@ class App:
                          daemon=True).start()
 
     def work(self, src, dst, theme, standalone):
+        mode = "Steam Deck" if self.installer else "Standalone" if standalone else "ROM"
+        lines = [f"1ScreenHGSS {__version__} | {sys.platform} | {mode} | {theme}"]
         try:
             data = src.read_bytes()
-            out = onescreen_rom.patch(data, log=lambda *_a: None, theme=theme)
+            out = onescreen_rom.patch(data, log=lines.append, theme=theme)
             if self.installer:
                 title = self.installer.install(pathlib.Path.home(), dst, out, asset("1screenhgss.png"))
-                self.messages.put(("installed", f"Installed {title}. Open Steam to play."))
+                self.messages.put(("installed", f"Installed {title}. Open Steam to play.", lines))
                 return
             if standalone:
                 package.build(dst, out)
@@ -259,14 +274,16 @@ class App:
             # BaseException on purpose: rom.patch raises SystemExit for a ROM it
             # does not recognise, and `except Exception` would let that kill this
             # thread silently.
-            self.messages.put(("error", str(exc) or exc.__class__.__name__))
+            self.messages.put(("error", str(exc) or exc.__class__.__name__, lines + [type(exc).__name__]))
         else:
-            self.messages.put(("done", dst.name))
+            self.messages.put(("done", dst.name, lines))
 
     def drain(self):
         try:
             while True:
-                kind, text = self.messages.get_nowait()
+                kind, text, lines = self.messages.get_nowait()
+                self.report = "\n".join(lines + [f"Result = {kind}"])
+                self.copy_button.state(["!disabled"])
                 self.busy = False
                 self.bar.stop()
                 self.bar.grid_remove()

@@ -1,11 +1,11 @@
 # 1ScreenHGSS
 
-Play **Pokémon HeartGold or SoulSilver** on a single screen. With **v0.6** you
+Play **Pokémon HeartGold or SoulSilver** on a single screen. With **v0.7** you
 can turn your own cartridge dump into a portable desktop game or a patched
 `.nds` for your emulator.
 
 [Download the patcher](https://github.com/yabi4/1ScreenHGSS/releases/latest) ·
-[Setup and controls](docs/USAGE.md) · [What's new in v0.6](docs/release-notes/v0.6.md)
+[Setup and controls](docs/USAGE.md) · [What's new in v0.7](docs/release-notes/v0.7.md)
 
 ![SoulSilver in Standalone at 1920 × 1080, with the Mt. Silver cave entrance visible to the left of the Pokémon Center](docs/img/standalone-widescreen.png)
 
@@ -159,7 +159,14 @@ question the way two words do.
 
 **L + R** swaps the screens manually at any time, as an escape hatch. The game never sees
 those two keys, so the swap does not also turn a bag pocket or, with the *L=A* button mode,
-press A; a lone L or R reaches the game a tenth of a second late.
+press A. A lone L or R reaches the game a tenth of a second late.
+In battles, field prompts, the X menu and Save, the override lasts until
+the menu or screen changes.
+
+For bug reports, use **Copy diagnostics** after patching or installing.
+The report includes the game code, dump verification, payload version,
+theme and which features kept their original behaviour. Include the steps
+that triggered the problem. CLI users can copy the patch log.
 
 ## Themes
 

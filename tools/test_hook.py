@@ -290,8 +290,7 @@ def test_battle_grid_input():
         assert h.read(cursor, 3) == bytes([1, 1, 2])
 
 
-def test_battle_no_move_list_flash_after_damage():
-    h = Hook()
+def battle_polls(h):
     put_command_sets(h)
     bs, bi = battle(h, menu_id=11)
     h.w32(h.r32(h.var("cfg_app_callback")), h.r32(h.var("cfg_ov12_lo")) + 1)
@@ -304,6 +303,47 @@ def test_battle_no_move_list_flash_after_damage():
         h.call("OneScreen_AutoBattle")
         return h.r16(POWCNT1) & SWAP_BIT
 
+    return bs, bi, poll
+
+
+def test_capture_naming_preserves_both_native_routes():
+    h = Hook()
+    bs, bi, poll = battle_polls(h)
+    poll(10, 3)
+    assert poll(10, 3)
+    for mode in (1, 2):
+        h.w8(bs + BS_GRAPHICS_MODE, mode)
+        for screen in (0, SWAP_BIT):
+            h.w16(POWCNT1, screen)
+            assert poll(10, 11) == screen
+    h.w8(bs + BS_GRAPHICS_MODE, 0)
+    h.w16(POWCNT1, 0)
+    assert poll(10, 0xFF)
+    assert poll(10, 14)                # nickname Yes/No
+    h.w32(bs + BS_BATTLE_INPUT, 0)
+    h.w16(POWCNT1, 0)
+    assert not poll(10, 0)
+
+
+def test_double_and_safari_manual_swap_expires_on_menu_change():
+    for kind, menu, cancel in ((2, 2, 1), (0x20, 7, 0)):
+        h, _, _, frame = key_reader()
+        bs, bi, poll = battle_polls(h)
+        h.w32(bs + 0x2C, kind)
+        h.w8(bi + 0x68F, cancel)
+        poll(10, menu)
+        assert poll(10, menu)
+        frame(KEY_L | KEY_R)
+        assert not poll(10, menu)
+        frame(0)
+        assert not poll(10, menu)
+        assert poll(10, 0)
+        assert poll(10, menu)
+
+
+def test_battle_no_move_list_flash_after_damage():
+    h = Hook()
+    bs, bi, poll = battle_polls(h)
     # SoulSilver leaves the previous move list in curMenuId through the
     # first menu read after overlay 10 loads. The root menu follows it.
     assert poll(7, 11)                 # executing the turn
@@ -311,6 +351,9 @@ def test_battle_no_move_list_flash_after_damage():
     assert poll(10, 11)                # stale move list
     assert poll(10, 3)                 # command menu
     assert not poll(10, 11)            # choosing Fight still swaps at once
+    assert poll(10, 0)                 # blank after confirming an attack
+    assert not poll(10, 11)
+    assert poll(10, 0xFF)              # released menu also restores A
     assert poll(10, 3)
     assert poll(10, 0xFF)              # no live menu during a change
     assert not poll(10, 11)            # still the same command phase
@@ -862,8 +905,16 @@ def test_field_focus_only_skips_lower_screen_in_dialogue():
         draws.clear()
         args = (printer, 48, 16, variant)
         h.call("OneScreen_FieldFocus", *args)
+        skip = variant == 0
+        assert draws == ([] if skip else [args])
+        draws.clear()
+        h.call("OneScreen_FieldOnlyFocus", *args)
         skip = (layer, tile, variant) == (3, labels.FIELD_BASE_TILE, 0)
         assert draws == ([] if skip else [args])
+    h.write(window + 4, bytes([1, 2, 19, 27, 4, 14, 59, 0]))
+    draws.clear()
+    h.call("OneScreen_FieldOnlyFocus", printer, 8, 16, 0)
+    assert draws == [(printer, 8, 16, 0)]
 
 
 def test_field_focus_patch_requires_native_call_and_context():
@@ -1127,15 +1178,15 @@ def test_startmenu_layout_must_agree_with_inhibit_flags():
 POWCNT1, SWAP_BIT = 0x04000304, 0x8000
 
 
-def poll_in_field(h: Hook, fs):
-    """Run OneScreen_Poll as if a frame passed in the overworld, no keys."""
+def poll_in_field(h: Hook, fs, keys=0):
+    """Run OneScreen_Poll as if a frame passed in the overworld."""
     gsys = h.alloc(0x80)
     field_cb = 0x021E5921
     h.w32(gsys, field_cb)
     h.w32(h.var("cfg_app_callback"), gsys)
     h.w32(h.var("cfg_field_callback"), field_cb)
     h.w32(h.var("pad_held"), 0)
-    h.w32(h.var("pad_new"), 0)
+    h.w32(h.var("pad_new"), keys)
     h.w32(fs + FS_SAVED_APP_ID, 0)
     h.call("OneScreen_Poll")
     return h.r16(POWCNT1) & SWAP_BIT
@@ -1155,15 +1206,63 @@ def test_retire_keeps_the_world_on_top():
     assert h.r32(h.var("sm_shown")) == 0
 
 
+def test_manual_swap_holds_until_x_menu_or_save_changes():
+    h, _, _, frame = key_reader()
+    put_startmenu(h)
+    fs, _, sm = field(h)
+    mgr, _ = touch_menu(h, fs)
+    assert poll_in_field(h, fs) == SWAP_BIT
+    frame(KEY_L | KEY_R)
+    assert poll_in_field(h, fs) == 0
+    frame(0)
+    assert poll_in_field(h, fs) == 0
+    h.w16(sm + SM_STATE, 6)
+    h.w8(mgr + 1, 2)
+    assert poll_in_field(h, fs) == SWAP_BIT
+    h.w16(sm + SM_STATE, 7)
+    h.write(mgr, bytes([1, 1]))
+    assert poll_in_field(h, fs) == 0
+    frame(KEY_L | KEY_R)
+    assert poll_in_field(h, fs) == SWAP_BIT
+    frame(0)
+    assert poll_in_field(h, fs) == SWAP_BIT
+    h.write(mgr, bytes([0, 1]))
+    h.w16(sm + SM_STATE, 3)
+    assert poll_in_field(h, fs) == SWAP_BIT
+    h.w16(sm + SM_STATE, 7)
+    h.write(mgr, bytes([1, 1]))
+    assert poll_in_field(h, fs) == 0
+
+
 def test_save_box_still_takes_the_screen():
     h = Hook()
     put_startmenu(h)
     fs, _tm, sm = field(h)
-    touch_menu(h, fs)
+    mgr, _ = touch_menu(h, fs)
     h.w32(h.var("menu_swapped"), 1)
-    h.w16(sm + SM_STATE, 6)                            # START_MENU_STATE_SAVE
+    h.w16(sm + SM_STATE, 6)
     h.w16(POWCNT1, SWAP_BIT)
-    assert poll_in_field(h, fs) == 0                   # engine B, the save box
+
+    def route(app, state):
+        h.w8(mgr, app)
+        h.w8(mgr + 1, state)
+        return poll_in_field(h, fs)
+
+    for state in (2, 3, 3, 4, 5):
+        assert route(0, state) == SWAP_BIT
+    assert route(1, 6) == SWAP_BIT
+    h.w16(sm + SM_STATE, 7)
+    for state in (6, 7, 7):
+        assert route(1, state) == SWAP_BIT
+    assert route(1, 1) == 0
+    assert route(1, 1) == 0
+    for key in (0x400, 2):            # X ignored, B cancels inside Save
+        assert poll_in_field(h, fs, key) == 0
+        assert h.r32(h.var("menu_swapped")) == 1
+    for state in (2, 3, 4, 5):
+        assert route(1, state) == SWAP_BIT
+    for state in (6, 7, 1):
+        assert route(0, state) == SWAP_BIT
     h.w16(sm + SM_STATE, 3)                            # back to the menu
     assert poll_in_field(h, fs) == SWAP_BIT
     assert h.r32(h.var("sm_shown")) == 1
