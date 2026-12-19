@@ -234,14 +234,13 @@ def patch(rom_bytes: bytes, log=print, auto_battle=True,
                                          meta["load_addr"], blob)
             egg = (95 in ov_data and inject.egg_menu(
                 ov_data[95], overlays[95].ramAddress, meta["symbols"]))
-            focus = "OneScreen_EggFocus" if egg else "OneScreen_FieldFocus"
             if egg:
                 edited_overlays.add(95)
                 log("  Egg      : inline nickname choices")
             else:
                 log("  Egg      : unverified menu, keeping retail behaviour")
-            if inject.patch_field_focus(arm9, meta["symbols"][focus]):
-                log("  Dialogue : lower-screen indicator hidden for field prompts")
+            if inject.patch_field_focus(arm9, meta["symbols"]["OneScreen_FieldFocus"]):
+                log("  Dialogue : lower-screen indicator hidden for dialogue and battle prompts")
             else:
                 log("  Dialogue : unverified text printer, keeping native indicator")
             if grid is not None:

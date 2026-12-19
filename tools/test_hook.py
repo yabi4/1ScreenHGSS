@@ -311,6 +311,9 @@ def test_battle_no_move_list_flash_after_damage():
     assert poll(10, 11)                # stale move list
     assert poll(10, 3)                 # command menu
     assert not poll(10, 11)            # choosing Fight still swaps at once
+    assert poll(10, 0)                 # blank after confirming an attack
+    assert not poll(10, 11)
+    assert poll(10, 0xFF)              # released menu also restores A
     assert poll(10, 3)
     assert poll(10, 0xFF)              # no live menu during a change
     assert not poll(10, 11)            # still the same command phase
@@ -862,7 +865,7 @@ def test_field_focus_only_skips_lower_screen_in_dialogue():
         draws.clear()
         args = (printer, 48, 16, variant)
         h.call("OneScreen_FieldFocus", *args)
-        skip = (layer, tile, variant) == (3, labels.FIELD_BASE_TILE, 0)
+        skip = variant == 0
         assert draws == ([] if skip else [args])
 
 
@@ -1159,11 +1162,28 @@ def test_save_box_still_takes_the_screen():
     h = Hook()
     put_startmenu(h)
     fs, _tm, sm = field(h)
-    touch_menu(h, fs)
+    mgr, _ = touch_menu(h, fs)
     h.w32(h.var("menu_swapped"), 1)
-    h.w16(sm + SM_STATE, 6)                            # START_MENU_STATE_SAVE
+    h.w16(sm + SM_STATE, 6)
     h.w16(POWCNT1, SWAP_BIT)
-    assert poll_in_field(h, fs) == 0                   # engine B, the save box
+
+    def route(app, state):
+        h.w8(mgr, app)
+        h.w8(mgr + 1, state)
+        return poll_in_field(h, fs)
+
+    for state in (2, 3, 3, 4, 5):
+        assert route(0, state) == SWAP_BIT
+    assert route(1, 6) == SWAP_BIT
+    h.w16(sm + SM_STATE, 7)
+    for state in (6, 7, 7):
+        assert route(1, state) == SWAP_BIT
+    assert route(1, 1) == 0
+    assert route(1, 1) == 0
+    for state in (2, 3, 4, 5):
+        assert route(1, state) == SWAP_BIT
+    for state in (6, 7, 1):
+        assert route(0, state) == SWAP_BIT
     h.w16(sm + SM_STATE, 3)                            # back to the menu
     assert poll_in_field(h, fs) == SWAP_BIT
     assert h.r32(h.var("sm_shown")) == 1

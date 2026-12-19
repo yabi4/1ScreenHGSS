@@ -909,7 +909,7 @@ EVOLUTION_TASK_ORIG     = 0x02075D09 @ sub_02075D08, Thumb
     .global OneScreen_Signature
 OneScreen_Signature:
     .ascii  "1SGS"
-    .word   0x0000002A          @ payload version
+    .word   0x0000002C          @ payload version
 
 @ Filled in by the patcher from the ROM being patched. Defaults are French, so
 @ an unconfigured payload still works there. Keep the field order in step with
@@ -945,7 +945,7 @@ pad_held:       .word 0
 pad_new:        .word 0         @ newly pressed this frame
 prev_pad:       .word 0
 
-menu_swapped:   .word 0         @ 1 while WE swapped for the overworld X menu
+menu_swapped:   .word 0         @ 1 while the X menu is up
 last_app:       .word 0
 
 bt_phase:       .word NO_STATE  @ last battle phase acted on
@@ -1413,7 +1413,7 @@ OneScreen_AutoBattle:
     adds    r0, #1
     bne     26f                     @ a menu we draw on the scene: keep it
     cmp     r5, #0
-    ble     28f                     @ -1 / 0: no menu is up, leave the scene alone
+    ble     26f                     @ move confirmed: hide the empty lower background
 
     @ A submenu is open - the move list, target select. That is drawn on engine
     @ B, so hand the screen over, and keep handing it over: these sub-screens
@@ -5322,53 +5322,47 @@ OneScreen_MainRamRange:
     .align  2
     .pool
 
-@ RenderText handles {YESNO 0} before the field choice controller is live.
-@ Skip just the indicator draw into the 4bpp MAIN_3 dialogue window that
-@ receives our Yes/No labels. The caller still uploads the window and advances
-@ past the control. Forward other windows and indicator variants unchanged.
-@ r0 = TextPrinter, r1/r2 = x/y, r3 = indicator variant (zero = lower LCD).
-    .global OneScreen_EggFocus
-    .thumb_func
-OneScreen_EggFocus:
-    @ Only installed together with the two overlay 95 cursor hooks.
-    cmp     r3, #0
-    bne     OneScreen_FieldFocus
-    push    {r4, r5}
-    ldr     r4, [r0, #4]
-    ldr     r5, [r4, #4]            @ MAIN_1, x=2, y=19, width=27
-    ldr     r3, =0x1B130201
-    cmp     r5, r3
-    bne     3f
-    ldr     r5, [r4, #8]            @ height=4, palette=14, base tile=59
-    ldr     r3, =0x003B0E04
-    cmp     r5, r3
-    bne     3f
-    pop     {r4, r5}
-    bx      lr
-3:  pop     {r4, r5}
-    movs    r3, #0
+@ RenderText prints {YESNO 0} before the menu exists. The lower LCD
+@ glyph is obsolete in single-screen mode across field, nickname and
+@ battle windows. Leave the text printer and all other variants intact.
     .global OneScreen_FieldFocus
     .thumb_func
 OneScreen_FieldFocus:
-    push    {r4, lr}
     cmp     r3, #0
-    bne     1f
-    ldr     r4, [r0, #4]            @ TextPrinterTemplate.window
-    ldrb    r4, [r4, #4]            @ Window.bgId
-    cmp     r4, #3
-    bne     1f
-    ldr     r4, [r0, #4]
-    ldrh    r4, [r4, #10]           @ baseTile and colour mode
-    ldr     r3, =0x237              @ labels.FIELD_BASE_TILE
-    cmp     r4, r3
-    beq     2f
-    movs    r3, #0                  @ restore the original variant
-1:  ldr     r4, =0x020204FD         @ verified RenderScreenFocusIndicatorTile
+    beq     1f
+    push    {r4, lr}
+    ldr     r4, =0x020204FD
     blx     r4
-2:  pop     {r4, pc}
+    pop     {r4, pc}
+1:  bx      lr
     .align  2
     .pool
 
+@ Task_StartMenu states 6 and 7 span both fades and the return to
+@ the icon bar. Show engine B only while the save app itself is running.
+@ Other unlabelled menus still need the native touch screen immediately.
+BSAPP_SAVE = 1
+    .thumb_func
+OneScreen_SaveRoute:
+    ldrh    r1, [r0, #STARTMENU_STATE_OFF]
+    subs    r1, #STARTMENU_SAVE_LO
+    cmp     r1, #(STARTMENU_SAVE_HI - STARTMENU_SAVE_LO)
+    bhi     1f
+    push    {r4, lr}
+    bl      OneScreen_FieldSys
+    cmp     r0, #0
+    beq     2f
+    movs    r1, #BSAPP_SAVE
+    bl      OneScreen_BottomApp
+    cmp     r0, #0
+    beq     2f
+    movs    r0, #1
+2:  pop     {r4, pc}
+1:  movs    r0, #1
+    bx      lr
+
+    @ Keep the v42 overlay entry points at their existing addresses.
+    .org    0x1D98
 @ UpdateCursor has already converted the native selection to a row in r4.
 @ Keep both engines in sync for D-pad, touch and B cancellation.
 LABEL_GEO_EGG = 10
@@ -5836,7 +5830,7 @@ OneScreen_Poll:
     bl      OneScreen_StartMenuEnv
     cmp     r0, #0
     beq     20f
-    movs    r0, #1
+    bl      OneScreen_SaveRoute
     bl      OneScreen_SetSwap
     b       19f
 20: bl      OneScreen_StartMenuWipe
