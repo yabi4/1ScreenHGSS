@@ -61,7 +61,8 @@ def main():
     if dst.resolve() == src.resolve():
         sys.exit("refusing to overwrite the source ROM; choose another -o")
 
-    print(f"1ScreenHGSS - patching {src.name}")
+    mode = "Standalone" if args.standalone else "ROM"
+    print(f"1ScreenHGSS {__version__} | {sys.platform} | {mode} | {args.theme}")
     out = onescreen_rom.patch(data, auto_battle=not args.no_hook,
                               theme=args.theme)
     if args.standalone:

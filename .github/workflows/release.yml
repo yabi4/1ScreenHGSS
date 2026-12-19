@@ -1,11 +1,11 @@
-# Beta and manual runs build patchers. The v0.6 squash merge and version
+# Beta and manual runs build patchers. New release notes on main and version
 # tags also prepare an unpublished release for review.
 name: release
 
 on:
   workflow_dispatch:
   push:
-    branches: [beta, battle-beta, 0.6beta, main]
+    branches: ["*beta", main]
     tags: ["v*"]
 
 permissions:
@@ -26,13 +26,12 @@ jobs:
         shell: bash
         run: |
           if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
-            # Only the commit introducing the v0.6 notes should create this draft.
-            added=$(git diff --name-only --diff-filter=A HEAD^ HEAD -- docs/release-notes/v0.6.md)
-            if [[ -z "$added" ]]; then
-              exit 0
-            fi
-            grep -Fxq '__version__ = "0.6"' onescreen/__init__.py
-            echo "tag=v0.6" >> "$GITHUB_OUTPUT"
+            # Draft only the matching stable release when its notes first land.
+            version=$(sed -n 's/^__version__ = "\([0-9.]*\)"$/\1/p' onescreen/__init__.py)
+            [[ "$version" =~ ^[0-9]+(\.[0-9]+)+$ ]] || exit 0
+            added=$(git diff --name-only --diff-filter=A HEAD^ HEAD -- "docs/release-notes/v$version.md")
+            [[ -n "$added" ]] || exit 0
+            echo "tag=v$version" >> "$GITHUB_OUTPUT"
           elif [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/tags/v* ]]; then
             echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
           fi

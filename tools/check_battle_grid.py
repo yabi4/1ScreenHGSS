@@ -77,6 +77,20 @@ def check(path):
     assert press(16) == -1 and press(1) == 0
     reset(11, 0, 0)
     assert press(0) == -1 and h.r8(cursor) == 0  # move menu retains retail logic
+    # French Safari asks about the Trainer on one line. Draw every command
+    # and wipe it, checking the prompt tiles survive even under BALL's band.
+    if bytes(rom.idCode) in (b"IPGF", b"IPKF"):
+        rows = [0x06004000 + (31 + 27 * i) * 32 for i in range(4)]
+        prompt = b"\x55" * (17 * 32)
+        for row in rows:
+            h.write(row, prompt + bytes(10 * 32))
+        for choice in range(5):
+            h.call("OneScreen_BattleMenu", 0x60 | choice)
+            for row in rows:
+                assert h.read(row, len(prompt)) == prompt, (choice, hex(row))
+            menu = b"".join(h.read(row + len(prompt), 10 * 32) for row in rows)
+            assert menu != bytes(len(menu))
+            assert (menu == b"\xff" * len(menu)) == (choice == 4)
     print("Battle grid passed on", bytes(rom.idCode).decode())
 
 

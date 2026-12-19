@@ -1,5 +1,18 @@
 # Changelog
 
+## [`v0.7`](docs/release-notes/v0.7.md)
+
+- The Safari Zone menu leaves more room for the Trainer’s name and the
+  question mark in the battle prompt.
+- Battle commands return to the scene after a move is confirmed. Capture
+  naming keeps control of its own screen.
+- Save follows the live save app through fades and cancellation. L + R
+  holds the chosen screen through the current field menu or save prompt.
+- Dialogue hides the lower-screen icon where inline choices are available.
+  Unverified egg or battle hooks keep native cues outside field prompts.
+- **Copy diagnostics** in the patcher and Deck installer collects the
+  version, game code, theme and patch results for bug reports.
+
 ## [`v0.6`](docs/release-notes/v0.6.md)
 
 - The new Steam Deck installer builds a native AppImage and adds a Non-Steam

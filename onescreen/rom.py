@@ -239,8 +239,11 @@ def patch(rom_bytes: bytes, log=print, auto_battle=True,
                 log("  Egg      : inline nickname choices")
             else:
                 log("  Egg      : unverified menu, keeping retail behaviour")
-            if inject.patch_field_focus(arm9, meta["symbols"]["OneScreen_FieldFocus"]):
-                log("  Dialogue : lower-screen indicator hidden for dialogue and battle prompts")
+            full_focus = egg and values["battle_exec_orig"]
+            focus = "OneScreen_FieldFocus" if full_focus else "OneScreen_FieldOnlyFocus"
+            if inject.patch_field_focus(arm9, meta["symbols"][focus]):
+                log("  Dialogue : " + ("lower-screen indicator hidden for dialogue and battle prompts"
+                                       if full_focus else "field only, keeping native cues elsewhere"))
             else:
                 log("  Dialogue : unverified text printer, keeping native indicator")
             if grid is not None:

@@ -1,6 +1,6 @@
 """1ScreenHGSS - play Pokémon HeartGold/SoulSilver on a single screen."""
 
 # Shared by the CLI, GUI title, macOS bundle and release filenames.
-__version__ = "0.6"
+__version__ = "0.7"
 
 from .rom import identify, patch  # noqa: F401
